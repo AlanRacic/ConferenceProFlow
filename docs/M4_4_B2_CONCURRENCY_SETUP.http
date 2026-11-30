@@ -1,0 +1,27 @@
+@baseUrl = http://localhost:5048
+
+# M4.4B2 — small parallel business correctness check.
+# Use a NEW session. Do not reuse the M4.4B1 session or its SQL seed.
+# Send request 01 once, then request 02 once; copy the session id from response 02.
+
+### 01 — New conference dedicated to M4.4B2
+# @name perfB2CreateConference
+POST {{baseUrl}}/api/conferences
+Content-Type: application/json
+
+{
+  "name": "ConferenceProFlow M4.4B2 Parallel Validation",
+  "startsAtUtc": "2027-09-10T08:00:00Z",
+  "endsAtUtc": "2027-09-11T18:00:00Z"
+}
+
+### 02 — New session; use its id for SQL seed and k6
+# @name perfB2CreateSession
+POST {{baseUrl}}/api/conferences/{{perfB2CreateConference.response.body.$.id}}/sessions
+Content-Type: application/json
+
+{
+  "title": "Parallel Registration Correctness",
+  "startsAtUtc": "2027-09-10T10:00:00Z",
+  "endsAtUtc": "2027-09-10T11:30:00Z"
+}

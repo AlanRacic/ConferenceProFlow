@@ -1,0 +1,27 @@
+@baseUrl = http://localhost:5048
+
+# M4.4C1 — A NEW conference/session for one bounded 60-second baseline run.
+# Execute 01 once, then 02 once. No request-body comments after final JSON.
+# Copy the SessionId from response 02 into SQL seed/check and Docker-k6 env var.
+
+### 01 — New baseline conference
+# @name perfC1CreateConference
+POST {{baseUrl}}/api/conferences
+Content-Type: application/json
+
+{
+  "name": "ConferenceProFlow M4.4C1 Controlled Baseline",
+  "startsAtUtc": "2027-10-12T08:00:00Z",
+  "endsAtUtc": "2027-10-13T18:00:00Z"
+}
+
+### 02 — New baseline session; COPY returned session id
+# @name perfC1CreateSession
+POST {{baseUrl}}/api/conferences/{{perfC1CreateConference.response.body.$.id}}/sessions
+Content-Type: application/json
+
+{
+  "title": "Open Model Registration Acceptance Baseline",
+  "startsAtUtc": "2027-10-12T10:00:00Z",
+  "endsAtUtc": "2027-10-12T11:30:00Z"
+}

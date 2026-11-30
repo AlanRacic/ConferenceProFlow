@@ -23,7 +23,8 @@ internal static class RegistrationOutboxBacklogMetrics
     private static readonly ObservableGauge<long> PendingGauge = Meter.CreateObservableGauge<long>(
         "conferenceproflow.outbox.backlog.pending",
         ObservePending,
-        unit: "1",
+        // A pending-row count is not a ratio. Omitting the unit prevents the
+        // Prometheus OTLP translator from adding an incorrect _ratio suffix.
         description: "Unpublished, non-quarantined SQL Outbox rows, including delayed retries.");
 
     private static readonly ObservableGauge<double> OldestAgeGauge = Meter.CreateObservableGauge<double>(

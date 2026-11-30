@@ -3,7 +3,7 @@
   "id": null,
   "title": "ConferenceProFlow | M4.3 Metrics Overview",
   "schemaVersion": 41,
-  "version": 2,
+  "version": 3,
   "editable": false,
   "tags": [
     "conferenceproflow",
@@ -33,7 +33,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "**ConferenceProFlow · M4.3 — Metrics**  \nThis is a provisioned, local-only dashboard. Start the .NET services with metrics enabled and execute an E2E registration workflow to populate business panels.  \n**No data** is normal before instrumentation generates measurements; the Prometheus self-check should display **1** once healthy.  \nCounters count processing attempts or committed outbox transitions, **not unique business events**. Backlog gauges reflect a cached SQL sample (~30s)."
+        "content": "**ConferenceProFlow · M4.3 — Metrics**  \nThis is a provisioned, local-only dashboard. Start the .NET services with metrics enabled and execute an E2E registration workflow to populate business panels.  \n**No data** is normal before instrumentation generates measurements; the Prometheus self-check should display **1** once healthy.  \nCounters count processing attempts or committed outbox transitions, **not unique business events**. Backlog gauges reflect a cached SQL sample (~30s).  \nRate/P95 panels use a 10-minute rolling window because local OTLP exports are relatively infrequent; values are smoothed. Histogram P95 is an approximation based on bucket boundaries, not an exact SQL percentile."
       },
       "transparent": false
     },
@@ -168,7 +168,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(conferenceproflow_registration_finalization_duration_seconds_bucket[$__rate_interval])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(conferenceproflow_registration_finalization_duration_seconds_bucket[10m])))",
           "legendFormat": "p95",
           "format": "time_series",
           "instant": false,
@@ -327,7 +327,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (pipeline, outcome) (rate(conferenceproflow_outbox_publish_outcomes_total[$__rate_interval]))",
+          "expr": "sum by (pipeline, outcome) (rate(conferenceproflow_outbox_publish_outcomes_total[10m]))",
           "legendFormat": "{{pipeline}} / {{outcome}}",
           "format": "time_series",
           "instant": false,
@@ -380,7 +380,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (result) (rate(conferenceproflow_allocation_inbox_processing_attempts_total[$__rate_interval]))",
+          "expr": "sum by (result) (rate(conferenceproflow_allocation_inbox_processing_attempts_total[10m]))",
           "legendFormat": "{{result}}",
           "format": "time_series",
           "instant": false,
@@ -433,7 +433,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (result) (rate(conferenceproflow_analytics_kafka_handling_attempts_total[$__rate_interval]))",
+          "expr": "sum by (result) (rate(conferenceproflow_analytics_kafka_handling_attempts_total[10m]))",
           "legendFormat": "{{result}}",
           "format": "time_series",
           "instant": false,
@@ -486,7 +486,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (result) (rate(conferenceproflow_analytics_kafka_offset_commit_attempts_total[$__rate_interval]))",
+          "expr": "sum by (result) (rate(conferenceproflow_analytics_kafka_offset_commit_attempts_total[10m]))",
           "legendFormat": "{{result}}",
           "format": "time_series",
           "instant": false,
@@ -539,7 +539,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (le, http_route) (rate(http_server_request_duration_seconds_bucket[$__rate_interval])))",
+          "expr": "histogram_quantile(0.95, sum by (le, http_route) (rate(http_server_request_duration_seconds_bucket[10m])))",
           "legendFormat": "{{http_route}}",
           "format": "time_series",
           "instant": false,
@@ -592,7 +592,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (pipeline, le) (rate(conferenceproflow_outbox_publish_duration_seconds_bucket[$__rate_interval])))",
+          "expr": "histogram_quantile(0.95, sum by (pipeline, le) (rate(conferenceproflow_outbox_publish_duration_seconds_bucket[10m])))",
           "legendFormat": "{{pipeline}}",
           "format": "time_series",
           "instant": false,
