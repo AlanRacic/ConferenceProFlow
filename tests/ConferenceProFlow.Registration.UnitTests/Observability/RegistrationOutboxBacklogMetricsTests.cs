@@ -8,6 +8,33 @@ namespace ConferenceProFlow.Registration.UnitTests.Observability;
 public sealed class RegistrationOutboxBacklogMetricsTests
 {
     [Fact]
+    public void PendingGauge_HasNoRatioUnit_ForPrometheusNaming()
+    {
+        // Force initialization so the observable instrument already exists.
+        RegistrationOutboxBacklogMetrics.RecordSnapshot(0, 0, 0, 0);
+
+        var found = false;
+        string? publishedUnit = null;
+        using var listener = new MeterListener
+        {
+            InstrumentPublished = (instrument, _) =>
+            {
+                if (instrument.Meter.Name == RegistrationOutboxBacklogMetrics.MeterName &&
+                    instrument.Name == "conferenceproflow.outbox.backlog.pending")
+                {
+                    found = true;
+                    publishedUnit = instrument.Unit;
+                }
+            }
+        };
+        listener.Start();
+
+        Assert.True(found, "Pending Outbox gauge was not published.");
+        Assert.True(string.IsNullOrEmpty(publishedUnit),
+            $"Expected no unit on the pending-row gauge, got '{publishedUnit}'.");
+    }
+
+    [Fact]
     public void Snapshot_ExportsBothPipelinesWithOnlyFixedTags()
     {
         var samples = new List<Sample>();

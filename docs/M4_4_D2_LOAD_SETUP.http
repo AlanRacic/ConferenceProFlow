@@ -1,0 +1,27 @@
+@baseUrl = http://localhost:5048
+
+# M4.4D2: fresh local conference and session for a single bounded 5/s load run.
+# Send request 01 once, then request 02 once. Copy session id from response 02.
+# Do not append comments after the last JSON object.
+
+### 01 — New M4.4D2 conference
+# @name perfD2CreateConference
+POST {{baseUrl}}/api/conferences
+Content-Type: application/json
+
+{
+  "name": "ConferenceProFlow M4.4D2 Controlled Load 5 Per Second",
+  "startsAtUtc": "2027-11-16T08:00:00Z",
+  "endsAtUtc": "2027-11-17T18:00:00Z"
+}
+
+### 02 — New M4.4D2 session; copy returned session id
+# @name perfD2CreateSession
+POST {{baseUrl}}/api/conferences/{{perfD2CreateConference.response.body.$.id}}/sessions
+Content-Type: application/json
+
+{
+  "title": "5 Per Second Registration Arrival Rate",
+  "startsAtUtc": "2027-11-16T10:00:00Z",
+  "endsAtUtc": "2027-11-16T11:30:00Z"
+}
