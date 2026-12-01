@@ -57,7 +57,13 @@ public sealed class OutboxPublisherService : BackgroundService
             {
                 try
                 {
-                    await PublishPendingMessagesAsync(stoppingToken);
+                    var outcome = await PublishPendingMessagesAsync(stoppingToken);
+                    if (ShouldContinueImmediately(outcome.FetchedCount, BatchSize, outcome.HadPublishFailure))
+                    {
+                        // A healthy full batch suggests more due work may be available.
+                        // The next cycle creates a fresh scope and rechecks eligibility.
+                        continue;
+                    }
                 }
                 catch (OperationCanceledException)
                     when (stoppingToken.IsCancellationRequested)
@@ -88,7 +94,11 @@ public sealed class OutboxPublisherService : BackgroundService
         }
     }
 
-    private async Task PublishPendingMessagesAsync(CancellationToken cancellationToken)
+    internal static bool ShouldContinueImmediately(int fetchedCount, int batchSize, bool hadPublishFailure)
+        => fetchedCount == batchSize && !hadPublishFailure;
+
+    private async Task<(int FetchedCount, bool HadPublishFailure)> PublishPendingMessagesAsync(
+        CancellationToken cancellationToken)
     {
         using var scope = _scopeFactory.CreateScope();
 
@@ -106,12 +116,10 @@ public sealed class OutboxPublisherService : BackgroundService
             .Take(BatchSize)
             .ToListAsync(cancellationToken);
 
-        if (messages.Count == 0)
-        {
-            return;
-        }
+        var hadPublishFailure = false;
         foreach (var message in messages)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var publishStopwatch = Stopwatch.StartNew();
             // Validate known message contracts before contacting RabbitMQ.
             var permanentError = OutboxPayloadValidator.GetPermanentError(message);
@@ -232,6 +240,7 @@ public sealed class OutboxPublisherService : BackgroundService
                         : string.IsNullOrWhiteSpace(ex.Message)
                             ? ex.GetType().Name
                             : ex.Message;
+                hadPublishFailure = true;
                 message.RecordFailure(error, DateTimeOffset.UtcNow);
 
                 await db.SaveChangesAsync(cancellationToken);
@@ -257,6 +266,8 @@ public sealed class OutboxPublisherService : BackgroundService
 
             _logger.LogInformation("Published Outbox message {MessageId}.", message.Id);
         }
+
+        return (messages.Count, hadPublishFailure);
     }
     private async Task EnsureRabbitMqConnectionAsync(CancellationToken cancellationToken)
     {
