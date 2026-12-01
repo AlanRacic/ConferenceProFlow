@@ -4,11 +4,15 @@
 
 ### Enterprise-style distributed conference management in .NET 10
 
-ConferenceProFlow is an incremental, production-aware backend portfolio project demonstrating **asynchronous messaging, data consistency, concurrency-safe resource allocation, local infrastructure and automated integration tests**.
+ConferenceProFlow is an incremental, production-aware backend portfolio project demonstrating **asynchronous messaging, data consistency, concurrency-safe resource allocation, distributed observability, evidence-based performance optimization and automated integration tests**.
 
 It is intentionally designed to run on a developer machine with Docker and .NET **without paid cloud services**. The platform is **not yet a production-ready public service**; implementation boundaries and remaining work are documented explicitly.
 
-## Implemented Architecture (through M3.6 hardening)
+**Project at a glance:** three .NET applications, independently owned SQL databases, RabbitMQ operational messaging, Kafka Analytics and isolated replay, OpenTelemetry/Jaeger tracing, Prometheus/Grafana metrics, k6 workloads and GitHub Actions CI.
+
+**Selected engineering result:** in a local 5 registrations/s comparison, adaptive Registration Outbox polling reduced the sampled peak pending rows from approximately 47 to 6 (~87% lower). All accepted registrations completed in both runs; end-to-end P95 improved only slightly. See the [M4 performance results](#observability-and-performance-m4) for evidence and limitations.
+
+## Implemented Architecture (operational and analytics workflow)
 
 ```text
 Registration API (.NET 10)
@@ -107,6 +111,10 @@ The Registration API and Allocation Worker **own separate operational databases*
 - SQL/Kafka Testcontainers replay integration tests for empty/multiple partitions, duplicates, quarantine, late records, SQL failure/resume, completed-run guard and loss of retained records.
 - GitHub Actions build/test workflow.
 - M3.6 local hardening: persistent per-user replay snapshot directory (configurable absolute path) and structured Kafka Analytics Outbox failure diagnostics with threshold-based log alerts, without changing delivery/retry semantics.
+- OpenTelemetry distributed tracing across Registration, Allocation and Analytics, including persisted W3C trace context through durable Outbox/Inbox work and RabbitMQ/Kafka headers; optional local Jaeger backend.
+- OpenTelemetry application metrics, local Prometheus and Grafana dashboards for business completion, publication/processing outcomes, sampled Outbox backlog and oldest pending age.
+- Repeatable local k6 workloads, read-only SQL business checks and asynchronous stage timing diagnostics.
+- Adaptive Registration RabbitMQ Outbox polling: immediately recheck eligible work after a full batch without publication failures; retain the five-second delay for empty/partial batches and publication failures. Existing publication, retry and quarantine safeguards remain in place.
 
 **M2.6 verified locally:** A session with capacity 2 received three registrations; two became `Confirmed`, one `Rejected`, and Registration/Allocation databases agreed on the results. A separate recovery exercise showed a registration remained `Pending` while the Allocation Worker was stopped and completed after the Worker restarted. This is a targeted manual demonstration, not exhaustive failure testing.
 
@@ -116,7 +124,7 @@ The Registration API and Allocation Worker **own separate operational databases*
 
 **M3.5 locally and CI validated (merged):** A fresh capacity-2 session reached 2 Confirmed / 1 Rejected in both live and replay Analytics SQL; the three finalized events matched by identity, and live consumer-group offsets stayed unchanged across the bounded replay. Six new Kafka + SQL Server Testcontainers replay test cases also passed locally, including injected SQL failure and explicit resume, and retention-gap refusal. Full Analytics regression, the complete solution Release build and the full solution regression suite passed locally on 24 November 2026; the M3.5 Pull Request subsequently passed CI and was merged.
 
-**M3.6 local validation (PR/CI pending):** Architecture, resilience, configuration/security and clean-clone reproducibility reviews were completed. A fresh clone restored tools and packages and built successfully. Kafka Replay snapshots now default to per-user LocalApplicationData (with an optional absolute `SnapshotDirectory`), and repeated Kafka Analytics Outbox failures have diagnostic categories and configurable structured-log escalation (default threshold: 5 failed attempts). Focused unit/integration regressions and a full Release build/full-solution test run passed locally on 25 November 2026. This is **not** a claim of production-grade monitoring or high availability.
+**M3.6 local validation:** Architecture, resilience, configuration/security and clean-clone reproducibility reviews were completed. A fresh clone restored tools and packages and built successfully. Kafka Replay snapshots now default to per-user LocalApplicationData (with an optional absolute `SnapshotDirectory`), and repeated Kafka Analytics Outbox failures have diagnostic categories and configurable structured-log escalation (default threshold: 5 failed attempts). Focused unit/integration regressions and a full Release build/full-solution test run passed locally on 25 November 2026. This is **not** a claim of production-grade monitoring or high availability.
 
 ## Technology Stack
 
@@ -128,8 +136,10 @@ The Registration API and Allocation Worker **own separate operational databases*
 | Consistency | Local SQL transactions, idempotent processing, optimistic concurrency (`RowVersion`); Analytics transaction-scoped SQL locks and explicit post-SQL Kafka offset commits |
 | Testing | xUnit v3, Testcontainers for .NET, SQL Server / RabbitMQ / Kafka integration tests |
 | Development | Docker Compose, User Secrets, Visual Studio, GitHub Actions CI |
+| Observability | OpenTelemetry, W3C trace context, OTLP, Jaeger, Prometheus, Grafana |
+| Performance | k6 constant-arrival-rate workloads, SQL stage timing diagnostics, adaptive Outbox batch polling |
 
-Kafka infrastructure and **Registration-side Kafka publishing** are implemented through M3.3; **Analytics consumption, SQL projections and quarantine** are implemented through M3.4. Controlled isolated replay (M3.5) and targeted M3.6 local hardening are implemented and locally verified; Kubernetes, distributed observability and performance qualification remain later work. MassTransit is **not used** by the implemented RabbitMQ pipeline.
+Kafka publishing, durable Analytics processing, isolated bounded replay and M3.6 local hardening are implemented. M4 adds distributed observability and local performance diagnosis and optimization. Kubernetes deployment and production capacity qualification remain later work. MassTransit is **not used** by the implemented RabbitMQ pipeline.
 
 ## Quick Start (Local)
 
@@ -164,6 +174,22 @@ Kafka remains **optional for the M2 RabbitMQ registration/allocation workflow**.
 The [end-to-end demo guide](docs/ALLOCATION_E2E_DEMO.md) uses two seats and three registration requests, then verifies **two Confirmed and one Rejected Registration**, corresponding Allocation decisions, and no overbooking. The [HTTP requests](docs/ALLOCATION_E2E.http) reference IDs from prior responses, reducing manual GUID entry; a [guarded SQL seed](docs/ALLOCATION_E2E_SEED.sql) provisions inventory for the demo. The final Registration GET responses and SQL verification illustrate eventual consistency.
 
 The SQL seed is **for local development only**. Automated production synchronization of session inventory does not yet exist.
+
+### Optional Observability and Performance (M4)
+
+After configuring the existing services and optional Kafka workflow, the local telemetry backends can be started independently from the repository root:
+
+```powershell
+docker compose -f infrastructure/compose.observability.yaml up -d
+```
+
+```powershell
+docker compose -f infrastructure/compose.metrics.yaml up -d
+```
+
+Jaeger UI: `http://127.0.0.1:16686`; Prometheus: `http://127.0.0.1:9090`; Grafana: `http://127.0.0.1:3000`.
+
+Starting the backends alone does not enable application telemetry. Follow the [Jaeger setup](docs/OBSERVABILITY_LOCAL_JAEGER.md), [tracing E2E runbook](docs/OBSERVABILITY_E2E_RUNBOOK.md), [Prometheus/Grafana setup](docs/M4_3_PROMETHEUS_GRAFANA_LOCAL.md) and [metrics E2E validation](docs/M4_3_APPLICATION_METRICS_E2E_VALIDATION.md) for the application settings and business demonstration. Use the existing [performance runbook](docs/M4_5_BASELINE_RUNBOOK.md) for bounded load experiments and the [final M4.5 report](docs/M4_5_FINAL_VALIDATION_REPORT.md) for the reduced experiment scope and evidence. Use fresh synthetic sessions, seed the required Allocation inventory, verify preflight PASS and check final SQL state after processing drains.
 
 ## Build and Test
 
@@ -227,11 +253,50 @@ The current GitHub Actions workflow runs restore, Release build, Docker availabi
 - [Kafka Outbox Operational Visibility (M3.6E2)](docs/KAFKA_OUTBOX_OPERATIONAL_VISIBILITY.md)
 - [M3 Milestone Validation & Limitations (M3.6F)](docs/M3_MILESTONE_VALIDATION.md)
 
+- [Observability & Performance Design (M4.1)](docs/OBSERVABILITY_PERFORMANCE_DESIGN.md)
+- [Distributed Tracing Validation (M4.2)](docs/OBSERVABILITY_M4_2_VALIDATION_REPORT.md)
+- [Local Jaeger Setup](docs/OBSERVABILITY_LOCAL_JAEGER.md)
+- [Distributed Tracing E2E Runbook](docs/OBSERVABILITY_E2E_RUNBOOK.md)
+- [Prometheus/Grafana Setup (M4.3)](docs/M4_3_PROMETHEUS_GRAFANA_LOCAL.md)
+- [Metrics Validation (M4.3)](docs/M4_3_VALIDATION_REPORT.md)
+- [Performance Baseline & Diagnosis (M4.4)](docs/M4_4_VALIDATION_REPORT.md)
+- [Adaptive Outbox Polling Design (M4.5)](docs/M4_5_BASELINE_AND_ADAPTIVE_POLLING.md)
+- [Adaptive Polling Performance Results (M4.5)](docs/M4_5_FINAL_VALIDATION_REPORT.md)
+- [M4 Milestone Validation & Reviewer Path (M4.6)](docs/M4_MILESTONE_VALIDATION.md)
+
+## Observability and Performance (M4)
+
+OpenTelemetry traces and application metrics provide visibility across the asynchronous workflow without conflating HTTP acknowledgement, business finalization and Analytics processing. Local Jaeger displays traces from the three .NET applications; persisted trace context and messaging headers support causal correlation across asynchronous boundaries. Prometheus and Grafana expose publication outcomes, processing counters and sampled pending work. Individual cross-trace links were not independently captured in the M4.2 validation report; no single uninterrupted trace is asserted.
+
+### Evidence-based optimization
+
+M4.4 SQL stage diagnostics indicated waiting before Allocation Inbox receipt as a major contributor to the increase in business finalization latency. The previous Registration Outbox schedule allowed a batch of up to 20 followed by a fixed five-second wait. M4.5 removes that wait after a successful full batch while preserving the existing reliability mechanisms and waiting when work is sparse or publication fails. No parallel publisher, schema or batch-size change was introduced.
+
+| Local measurement | Before 2/s | After 2/s | Before 5/s | After 5/s |
+|---|---:|---:|---:|---:|
+| Accepted / confirmed registrations | 121 / 121 | 120 / 120 | 300 / 300 | 301 / 301 |
+| Registration POST P95 (ms) | 133.04 | 36.61 | 30.79 | 33.73 |
+| SQL business finalization P95 (approx. s) | 12.7 | 12.7 | 26.5 | 25–26 |
+| Sampled peak Registration Outbox backlog (approx. rows) | 11 | 6 | 47 | 6 |
+| HTTP failures / dropped iterations | 0 / 0 | 0 / 0 | 0 / 0 |
+| SQL business invariants | PASS | PASS | PASS | PASS |
+
+Each retained workload offered registrations for 60 seconds; one iteration creates a participant and submits a registration. All retained runs drained with no pending registrations or sampled Outbox backlog, and matching reservation, publication and Analytics processing counts. Local regression suites passed, including six new polling-policy test cases. The M4.5 PR was merged after a successful CI rerun.
+
+The main observed improvement is lower sampled Registration Outbox accumulation at 5/s (~87% lower), not an equivalent decrease in business latency. The original 30% end-to-end P95 improvement target was not reached; the stage-specific publication P95 target was not remeasured. One run per rate/version, changing warm state, a PC restart and accumulated SQL data limit comparability. Sampled gauge maxima are not exact peaks. This is an exploratory local experiment, not evidence of sustainable production throughput, high availability or SLO compliance. See [M4.5 final results](docs/M4_5_FINAL_VALIDATION_REPORT.md) and the [M4 milestone review](docs/M4_MILESTONE_VALIDATION.md) for full evidence, exclusions and unresolved CI reliability items.
+
 ## Project Status and Next Steps
 
-**M1 — Core Registration API: complete. M2 — RabbitMQ Messaging & Allocation: complete. M3.1–M3.5 — Kafka architecture, infrastructure, publishing, durable Analytics Worker and bounded isolated Replay: implemented and merged after CI checks. M3.6 — enterprise integration review and narrowly targeted hardening: locally validated; final Pull Request / GitHub CI pending.**
+| Milestone | Scope | Status |
+|---|---|---|
+| M1 | Core Registration API | Implemented |
+| M2 | RabbitMQ messaging and distributed Allocation | Implemented |
+| M3 | Kafka Analytics, bounded replay and targeted hardening | Implemented |
+| M4 | Observability, performance diagnosis and adaptive Outbox polling | M4.1–M4.5 implemented and validated; M4.6 closure review |
+| M5 | Local Kubernetes orchestration | Next |
+| M6 | Delivery and final review, including test/CI reliability | Planned |
 
-Next: review the final M3.6 changes, run GitHub Actions for the M3.6 Pull Request, merge only after checks pass, and then close the M3 milestone. Automatic session inventory provisioning, production authentication, distributed publisher coordination and external operational monitoring remain separate future work.
+Next: complete M4.6 documentation review and CI, then proceed to local Kubernetes deployment with explicit health, configuration, resource and rollout safeguards. Automatic session inventory provisioning, production authentication, distributed publisher coordination and production operational monitoring remain separate future work.
 
 ### Explicit Current Limitations
 
@@ -243,6 +308,8 @@ Next: review the final M3.6 changes, run GitHub Actions for the M3.6 Pull Reques
 - The Analytics Worker is locally validated as a **single active instance**. Consumer rebalance/rolling-deployment behavior and multi-replica operational safety are not comprehensively qualified. Poison/quarantined data requires manual investigation; there is no automated remediation/replay dashboard.
 - M3.5 replay rebuilds an **isolated projection only from Kafka records retained at snapshot time**. It cannot reconstruct already-expired records or certify a complete historical rebuild of the live database. The snapshot is a local file and replay has one-process/local-lock semantics, not multi-node coordination.
 - The current design does not provide global distributed transactions, guaranteed FIFO business decisions across services, or comprehensive automated full-system E2E and chaos tests.
-- Production secrets management, operational monitoring/alerting, capacity/performance qualification and stronger security boundaries remain future work.
+- Local tracing, metrics and dashboards are implemented, but comprehensive operational alerting, telemetry retention and production observability qualification remain future work. The bounded local performance tests do not establish production capacity or latency SLOs.
+- Intermittent Registration and Analytics integration-test failures have passed on rerun; their root causes are not confirmed. Test/CI reliability review is deferred to M6 unless the failures become reproducible or block delivery.
+- Kubernetes deployment, multi-replica processing safety, production secrets management and stronger security boundaries remain future work.
 
 The focus is **production-aware engineering with explicit tradeoffs**, not a claim that this incremental portfolio platform is production-ready.
