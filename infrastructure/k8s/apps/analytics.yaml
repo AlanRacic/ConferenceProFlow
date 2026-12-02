@@ -1,0 +1,64 @@
+# Single active replica; Recreate avoids ordinary rollout overlap. Local development only.
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: analytics
+  namespace: conferenceproflow
+  labels:
+    app.kubernetes.io/part-of: conferenceproflow
+    app.kubernetes.io/name: analytics
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/part-of: conferenceproflow
+      app.kubernetes.io/name: analytics
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/part-of: conferenceproflow
+        app.kubernetes.io/name: analytics
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 60
+      containers:
+      - name: analytics
+        image: conferenceproflow/analytics:m5-local
+        imagePullPolicy: Never
+        securityContext:
+          runAsNonRoot: true
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+        envFrom:
+        - configMapRef:
+            name: conferenceproflow-app-config
+        env:
+        - name: ConnectionStrings__AnalyticsDb
+          valueFrom:
+            secretKeyRef:
+              name: conferenceproflow-app-databases
+              key: AnalyticsDb
+        - name: AnalyticsReplay__Enabled
+          value: 'false'
+        - name: AnalyticsKafkaConsumer__Enabled
+          value: 'true'
+        - name: AnalyticsKafkaConsumer__ObserveOnly
+          value: 'false'
+        - name: AnalyticsKafkaConsumer__BootstrapServers
+          value: kafka:19092
+        - name: AnalyticsKafkaConsumer__Topic
+          value: conferenceproflow.registration-finalized.v1
+        - name: AnalyticsKafkaConsumer__GroupId
+          value: conferenceproflow.analytics.v1
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+          limits:
+            cpu: '1'
+            memory: 512Mi

@@ -1,0 +1,45 @@
+# Create missing topics only. Review printed configuration; does not alter existing topics.
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: kafka-topic-init
+  namespace: conferenceproflow
+  labels:
+    app.kubernetes.io/part-of: conferenceproflow
+    app.kubernetes.io/name: kafka-topic-init
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 300
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: kafka-topic-init
+        app.kubernetes.io/part-of: conferenceproflow
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      containers:
+      - name: topic-init
+        image: apache/kafka:4.4.0
+        imagePullPolicy: IfNotPresent
+        command:
+        - /bin/sh
+        - -c
+        - |
+          set -eu
+          /opt/kafka/bin/kafka-cluster.sh api-versions --bootstrap-server kafka:19092
+          /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic conferenceproflow.registration-finalized.v1 --partitions 3 --replication-factor 1 --config retention.ms=604800000
+          /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --create --if-not-exists --topic conferenceproflow.kafka-smoke.v1 --partitions 1 --replication-factor 1 --config retention.ms=86400000
+          /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --describe --topic conferenceproflow.registration-finalized.v1
+          /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:19092 --describe --topic conferenceproflow.kafka-smoke.v1
+        env:
+        - name: KAFKA_HEAP_OPTS
+          value: -Xms64m -Xmx256m
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            cpu: '1'
+            memory: 512Mi
