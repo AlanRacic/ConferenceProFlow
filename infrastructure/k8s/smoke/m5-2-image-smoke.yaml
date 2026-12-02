@@ -1,0 +1,117 @@
+# Temporary image/startup verification only. Do not apply as a permanent workload.
+# All business processing is intentionally disabled; no real database credentials.
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: m5-2-registration-smoke
+  namespace: conferenceproflow
+  labels:
+    app.kubernetes.io/part-of: conferenceproflow
+    app.kubernetes.io/component: m5-2-image-smoke
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  containers:
+  - name: registration
+    image: conferenceproflow/registration:m5-local
+    imagePullPolicy: Never
+    securityContext:
+      runAsNonRoot: true
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+        - ALL
+    env:
+    - name: DOTNET_ENVIRONMENT
+      value: Production
+    - name: Observability__Metrics__Enabled
+      value: 'false'
+    - name: ASPNETCORE_ENVIRONMENT
+      value: Production
+    - name: OutboxPublisher__Enabled
+      value: 'false'
+    - name: AllocationResultConsumer__Enabled
+      value: 'false'
+    - name: KafkaAnalyticsPublisher__Enabled
+      value: 'false'
+    - name: ConnectionStrings__RegistrationDb
+      value: Server=127.0.0.1,1;Database=SmokeOnly;Integrated Security=True;Connect Timeout=1;
+    ports:
+    - name: http
+      containerPort: 8080
+    readinessProbe:
+      httpGet:
+        path: /health
+        port: http
+      periodSeconds: 3
+      timeoutSeconds: 2
+      failureThreshold: 10
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: m5-2-allocation-smoke
+  namespace: conferenceproflow
+  labels:
+    app.kubernetes.io/part-of: conferenceproflow
+    app.kubernetes.io/component: m5-2-image-smoke
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  containers:
+  - name: allocation
+    image: conferenceproflow/allocation:m5-local
+    imagePullPolicy: Never
+    securityContext:
+      runAsNonRoot: true
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+        - ALL
+    env:
+    - name: DOTNET_ENVIRONMENT
+      value: Production
+    - name: Observability__Metrics__Enabled
+      value: 'false'
+    - name: RabbitMqConsumer__Enabled
+      value: 'false'
+    - name: AllocationInboxProcessor__Enabled
+      value: 'false'
+    - name: AllocationOutboxPublisher__Enabled
+      value: 'false'
+    - name: ConnectionStrings__AllocationDb
+      value: Server=127.0.0.1,1;Database=SmokeOnly;Integrated Security=True;Connect Timeout=1;
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: m5-2-analytics-smoke
+  namespace: conferenceproflow
+  labels:
+    app.kubernetes.io/part-of: conferenceproflow
+    app.kubernetes.io/component: m5-2-image-smoke
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  containers:
+  - name: analytics
+    image: conferenceproflow/analytics:m5-local
+    imagePullPolicy: Never
+    securityContext:
+      runAsNonRoot: true
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop:
+        - ALL
+    env:
+    - name: DOTNET_ENVIRONMENT
+      value: Production
+    - name: Observability__Metrics__Enabled
+      value: 'false'
+    - name: AnalyticsReplay__Enabled
+      value: 'false'
+    - name: AnalyticsKafkaConsumer__Enabled
+      value: 'false'
+    - name: ConnectionStrings__AnalyticsDb
+      value: Server=127.0.0.1,1;Database=SmokeOnly;Integrated Security=True;Connect Timeout=1;

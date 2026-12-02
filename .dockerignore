@@ -1,0 +1,31 @@
+# Limit root build context to the three application projects and SDK settings.
+**
+!global.json
+!src/
+!src/ConferenceProFlow.Registration.Api/
+!src/ConferenceProFlow.Registration.Api/**
+!src/ConferenceProFlow.Allocation.Worker/
+!src/ConferenceProFlow.Allocation.Worker/**
+!src/ConferenceProFlow.Analytics.Worker/
+!src/ConferenceProFlow.Analytics.Worker/**
+
+# Local build output, configuration overrides and common secret artifacts.
+**/bin
+**/obj
+**/.vs
+**/.git
+**/.env
+**/.env.*
+**/appsettings.*.json
+**/secrets.json
+**/*secrets*.json
+**/*.local.json
+**/*.user
+**/*.pfx
+**/*.p12
+**/*.pem
+**/*.key
+**/*.log
+**/TestResults
+**/publish
+**/Properties/launchSettings.json

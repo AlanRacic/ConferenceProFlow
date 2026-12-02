@@ -66,6 +66,8 @@
     <File Path="docs/M4_5_PREFLIGHT_CHECKS.sql" />
     <File Path="docs/M4_5_RUN_RECORD_TEMPLATE.md" />
     <File Path="docs/M4_MILESTONE_VALIDATION.md" />
+    <File Path="docs/M5_1_KUBERNETES_FOUNDATION.md" />
+    <File Path="docs/M5_2_APPLICATION_IMAGES.md" />
     <File Path="docs/MESSAGING_DESIGN.md" />
     <File Path="docs/OBSERVABILITY_BASELINE_CHECKS.sql" />
     <File Path="docs/OBSERVABILITY_E2E_CHECKS.sql" />
