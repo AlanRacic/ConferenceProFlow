@@ -1,0 +1,14 @@
+# Shared local app settings; no credentials.
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: conferenceproflow-app-config
+  namespace: conferenceproflow
+  labels:
+    app.kubernetes.io/part-of: conferenceproflow
+    app.kubernetes.io/name: conferenceproflow-app-config
+data:
+  DOTNET_ENVIRONMENT: Production
+  Observability__Metrics__Enabled: 'false'
+  Observability__ConsoleExporter__Enabled: 'false'

@@ -1,0 +1,139 @@
+# Single-node Kafka KRaft; in-namespace listeners only; no host exposure.
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: kafka-config
+  namespace: conferenceproflow
+  labels:
+    app.kubernetes.io/part-of: conferenceproflow
+    app.kubernetes.io/name: kafka-config
+data:
+  KAFKA_NODE_ID: '1'
+  KAFKA_PROCESS_ROLES: broker,controller
+  KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka-0.kafka-headless.conferenceproflow.svc:29093
+  KAFKA_LISTENERS: CONTROLLER://:29093,PLAINTEXT://:19092
+  KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:19092
+  KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+  KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+  KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+  CLUSTER_ID: LW6N-8R_TyCdWo7IG4bHrQ
+  KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: '1'
+  KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: '0'
+  KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: '1'
+  KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: '1'
+  KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR: '1'
+  KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR: '1'
+  KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'false'
+  KAFKA_LOG_DIRS: /var/lib/kafka/data
+  KAFKA_HEAP_OPTS: -Xms256m -Xmx512m
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kafka-headless
+  namespace: conferenceproflow
+  labels:
+    app.kubernetes.io/part-of: conferenceproflow
+    app.kubernetes.io/name: kafka-headless
+spec:
+  selector:
+    app.kubernetes.io/name: kafka
+    app.kubernetes.io/part-of: conferenceproflow
+  ports:
+  - name: broker
+    port: 19092
+    targetPort: broker
+  - name: controller
+    port: 29093
+    targetPort: controller
+  clusterIP: None
+  publishNotReadyAddresses: true
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kafka
+  namespace: conferenceproflow
+  labels:
+    app.kubernetes.io/part-of: conferenceproflow
+    app.kubernetes.io/name: kafka
+spec:
+  selector:
+    app.kubernetes.io/name: kafka
+    app.kubernetes.io/part-of: conferenceproflow
+  ports:
+  - name: broker
+    port: 19092
+    targetPort: broker
+  type: ClusterIP
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: kafka
+  namespace: conferenceproflow
+  labels:
+    app.kubernetes.io/part-of: conferenceproflow
+    app.kubernetes.io/name: kafka
+spec:
+  serviceName: kafka-headless
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: kafka
+      app.kubernetes.io/part-of: conferenceproflow
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: kafka
+        app.kubernetes.io/part-of: conferenceproflow
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 60
+      containers:
+      - name: kafka
+        image: apache/kafka:4.4.0
+        imagePullPolicy: IfNotPresent
+        ports:
+        - name: broker
+          containerPort: 19092
+        - name: controller
+          containerPort: 29093
+        resources:
+          requests:
+            cpu: 250m
+            memory: 512Mi
+          limits:
+            cpu: '2'
+            memory: 1536Mi
+        volumeMounts:
+        - name: data
+          mountPath: /var/lib/kafka/data
+        startupProbe:
+          tcpSocket:
+            port: broker
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 36
+        readinessProbe:
+          tcpSocket:
+            port: broker
+          periodSeconds: 10
+          timeoutSeconds: 3
+          failureThreshold: 3
+        envFrom:
+        - configMapRef:
+            name: kafka-config
+      securityContext:
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+  volumeClaimTemplates:
+  - metadata:
+      name: data
+    spec:
+      accessModes:
+      - ReadWriteOnce
+      resources:
+        requests:
+          storage: 5Gi
