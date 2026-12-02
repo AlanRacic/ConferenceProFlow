@@ -71,6 +71,15 @@
     <File Path="docs/M5_3_KUBERNETES_DATA_INFRASTRUCTURE.md" />
     <File Path="docs/M5_4_KUBERNETES_APPLICATION_DEPLOYMENT.md" />
     <File Path="docs/M5_4_SCHEMA_CHECKS.sql" />
+    <File Path="docs/M5_5A_K8S_E2E.http" />
+    <File Path="docs/M5_5A_K8S_E2E_CHECKS.sql" />
+    <File Path="docs/M5_5A_K8S_E2E_SEED.sql" />
+    <File Path="docs/M5_5A_KUBERNETES_E2E_VALIDATION.md" />
+    <File Path="docs/M5_5B_K8S_RECOVERY.http" />
+    <File Path="docs/M5_5B_K8S_RECOVERY_FINAL_CHECKS.sql" />
+    <File Path="docs/M5_5B_K8S_RECOVERY_PENDING_CHECKS.sql" />
+    <File Path="docs/M5_5B_KUBERNETES_RECOVERY_AND_ROLLOUT.md" />
+    <File Path="docs/M5_5_KUBERNETES_VALIDATION_REPORT.md" />
     <File Path="docs/MESSAGING_DESIGN.md" />
     <File Path="docs/OBSERVABILITY_BASELINE_CHECKS.sql" />
     <File Path="docs/OBSERVABILITY_E2E_CHECKS.sql" />

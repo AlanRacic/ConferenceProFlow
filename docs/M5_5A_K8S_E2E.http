@@ -1,0 +1,96 @@
+@baseUrl = http://127.0.0.1:18080
+@runTag = 20261202retry01
+
+# LOCAL KUBERNETES ONLY. Set a fresh runTag before every new attempt.
+# Send 01 and 02 once, then STOP and seed inventory using M5_5A_K8S_E2E_SEED.sql.
+
+### 01 — New conference
+# @name k8sConference
+POST {{baseUrl}}/api/conferences
+Content-Type: application/json
+
+{
+  "name": "ConferenceProFlow Kubernetes E2E {{runTag}}",
+  "startsAtUtc": "2027-10-19T08:00:00Z",
+  "endsAtUtc": "2027-10-20T18:00:00Z"
+}
+
+### 02 — New session; copy response id to the SQL seed and checks
+# @name k8sSession
+POST {{baseUrl}}/api/conferences/{{k8sConference.response.body.$.id}}/sessions
+Content-Type: application/json
+
+{
+  "title": "Kubernetes capacity-two validation",
+  "startsAtUtc": "2027-10-19T10:00:00Z",
+  "endsAtUtc": "2027-10-19T11:30:00Z"
+}
+
+### 03 — Only after SQL preflight PASS: participant A
+# @name k8sParticipantA
+POST {{baseUrl}}/api/participants
+Content-Type: application/json
+
+{
+  "displayName": "Mark Evans",
+  "email": "cpf.k8s.{{runTag}}.mark@example.com"
+}
+
+### 04 — Participant B
+# @name k8sParticipantB
+POST {{baseUrl}}/api/participants
+Content-Type: application/json
+
+{
+  "displayName": "Sophie Bennett",
+  "email": "cpf.k8s.{{runTag}}.sophie@example.com"
+}
+
+### 05 — Participant C
+# @name k8sParticipantC
+POST {{baseUrl}}/api/participants
+Content-Type: application/json
+
+{
+  "displayName": "James Wilson",
+  "email": "cpf.k8s.{{runTag}}.james@example.com"
+}
+
+### 06 — Registration A
+# @name k8sRegistrationA
+POST {{baseUrl}}/api/registrations
+Content-Type: application/json
+
+{
+  "participantId": "{{k8sParticipantA.response.body.$.id}}",
+  "sessionId": "{{k8sSession.response.body.$.id}}"
+}
+
+### 07 — Registration B
+# @name k8sRegistrationB
+POST {{baseUrl}}/api/registrations
+Content-Type: application/json
+
+{
+  "participantId": "{{k8sParticipantB.response.body.$.id}}",
+  "sessionId": "{{k8sSession.response.body.$.id}}"
+}
+
+### 08 — Registration C
+# @name k8sRegistrationC
+POST {{baseUrl}}/api/registrations
+Content-Type: application/json
+
+{
+  "participantId": "{{k8sParticipantC.response.body.$.id}}",
+  "sessionId": "{{k8sSession.response.body.$.id}}"
+}
+
+### 09 — Read registration A (repeat GET only if pending)
+GET {{baseUrl}}/api/registrations/{{k8sRegistrationA.response.body.$.id}}
+
+### 10 — Read registration B
+GET {{baseUrl}}/api/registrations/{{k8sRegistrationB.response.body.$.id}}
+
+### 11 — Read registration C
+GET {{baseUrl}}/api/registrations/{{k8sRegistrationC.response.body.$.id}}
