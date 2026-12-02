@@ -1,0 +1,32 @@
+@baseUrl = http://127.0.0.1:18080
+@sessionId = PASTE-M5-5A-SESSION-GUID-HERE
+@runTag = 20261202b
+@registrationId = PASTE-FOURTH-REGISTRATION-GUID-HERE
+
+# LOCAL KUBERNETES ONLY. Reuse the completed M5.5A capacity-two session.
+# Before sending: confirm M5.5A PASS and Allocation scaled to zero with no remaining Pods.
+# Use a unique runTag. Send each POST once; never blindly retry on failure or timeout.
+
+### 01 — New participant D (synthetic data)
+# @name recoveryParticipant
+POST {{baseUrl}}/api/participants
+Content-Type: application/json
+
+{
+  "displayName": "Emily Carter",
+  "email": "cpf.k8s.{{runTag}}.emily@example.com"
+}
+
+### 02 — Submit fourth registration while Allocation is stopped
+# @name recoveryRegistration
+POST {{baseUrl}}/api/registrations
+Content-Type: application/json
+
+{
+  "participantId": "{{recoveryParticipant.response.body.$.id}}",
+  "sessionId": "{{sessionId}}"
+}
+
+### 03 — Read the same registration before and after recovery and rollout
+# Copy id from response 02 into registrationId above; do not save local IDs in Git.
+GET {{baseUrl}}/api/registrations/{{registrationId}}
