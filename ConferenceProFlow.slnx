@@ -97,6 +97,7 @@
     <File Path="docs/OBSERVABILITY_M4_2_VALIDATION_REPORT.md" />
     <File Path="docs/OBSERVABILITY_OTLP_APPLICATION_EXPORT.md" />
     <File Path="docs/OBSERVABILITY_PERFORMANCE_DESIGN.md" />
+    <File Path="docs/PORTFOLIO_TECHNICAL_OVERVIEW.md" />
     <File Path="docs/PROJECT_CHARTER.md" />
     <File Path="docs/REPLAY_SNAPSHOT_STORAGE.md" />
     <File Path="docs/TESTING_RESOURCE_CONSTRAINED.md" />
