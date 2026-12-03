@@ -126,5 +126,6 @@ The fourth request completes without another POST. The M5.5 report documents the
 | M6.2 reliability | [Registration](M6_2A_REGISTRATION_TEST_RELIABILITY.md), [Kafka/replay tests](M6_2B_KAFKA_REPLAY_TEST_RELIABILITY.md), [Replay and CI](M6_2C_CI_AND_REPLAY_RELIABILITY.md) |
 | M6.3 security | [Security, configuration and dependency review](M6_3_SECURITY_CONFIGURATION_DEPENDENCY_REVIEW.md) |
 | M6.4 delivery | [Delivery and reproducibility](M6_4_DELIVERY_REPRODUCIBILITY.md) |
+| M6.6 release | [Final release validation and requirement coverage](M6_6_FINAL_RELEASE_VALIDATION.md) |
 
-The portfolio overview consolidates evidence and navigation; it does not replace the implementation or original reports. Final release validation remains M6.6.
+The portfolio overview consolidates evidence and navigation; it does not replace the implementation or original reports. The final release review records the local portfolio scope and release gates.

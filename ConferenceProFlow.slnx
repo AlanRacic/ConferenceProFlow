@@ -87,6 +87,7 @@
     <File Path="docs/M6_2C_CI_AND_REPLAY_RELIABILITY.md" />
     <File Path="docs/M6_3_SECURITY_CONFIGURATION_DEPENDENCY_REVIEW.md" />
     <File Path="docs/M6_4_DELIVERY_REPRODUCIBILITY.md" />
+    <File Path="docs/M6_6_FINAL_RELEASE_VALIDATION.md" />
     <File Path="docs/MESSAGING_DESIGN.md" />
     <File Path="docs/OBSERVABILITY_BASELINE_CHECKS.sql" />
     <File Path="docs/OBSERVABILITY_E2E_CHECKS.sql" />
