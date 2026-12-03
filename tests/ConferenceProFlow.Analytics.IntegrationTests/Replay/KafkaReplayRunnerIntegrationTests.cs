@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using Confluent.Kafka;
 using Confluent.Kafka.Admin;
@@ -102,8 +103,10 @@ public sealed class KafkaReplayRunnerIntegrationTests(ReplayRunnerInfrastructure
             await ProduceAsync(topic, 2, c.SessionId.ToString("D"), JsonSerializer.Serialize(c), ct);
 
             // Establish a DIFFERENT group's committed offset. Replay may not move it.
+            // Verify coordinator readiness without creating a committed offset.
+            Assert.Equal(Offset.Unset.Value, await ReadGroupOffsetAsync(liveGroup, topic, partition: 0, ct: ct));
             CommitGroupOffset(liveGroup, topic, partition: 0, nextOffset: 1);
-            Assert.Equal(1, ReadGroupOffset(liveGroup, topic, partition: 0));
+            Assert.Equal(1, await ReadGroupOffsetAsync(liveGroup, topic, partition: 0, ct: ct));
 
             // Synchronous hook executes AFTER the runner captures + saves its
             // snapshot but BEFORE it assigns and processes any records.
@@ -133,10 +136,10 @@ public sealed class KafkaReplayRunnerIntegrationTests(ReplayRunnerInfrastructure
             Assert.Equal(1, snapshot.Partitions.Single(x => x.Partition == 2).HighExclusive);
 
             // The late record exists in Kafka at offset 2, but MUST NOT be in SQL.
-            Assert.Equal(2, ReadGroupOffset(group, topic, partition: 0));
-            Assert.Equal(2, ReadGroupOffset(group, topic, partition: 1));
-            Assert.Equal(1, ReadGroupOffset(group, topic, partition: 2));
-            Assert.Equal(1, ReadGroupOffset(liveGroup, topic, partition: 0));
+            Assert.Equal(2, await ReadGroupOffsetAsync(group, topic, partition: 0, ct: ct));
+            Assert.Equal(2, await ReadGroupOffsetAsync(group, topic, partition: 1, ct: ct));
+            Assert.Equal(1, await ReadGroupOffsetAsync(group, topic, partition: 2, ct: ct));
+            Assert.Equal(1, await ReadGroupOffsetAsync(liveGroup, topic, partition: 0, ct: ct));
 
             await using (var replay = fixture.CreateReplayDb())
             {
@@ -192,7 +195,7 @@ public sealed class KafkaReplayRunnerIntegrationTests(ReplayRunnerInfrastructure
             var interrupted = await LoadManifestAsync(group, ct);
             Assert.False(interrupted.Completed);
             Assert.Equal(1, interrupted.Partitions.Single().NextOffset);
-            Assert.Equal(1, ReadGroupOffset(group, topic, partition: 0));
+            Assert.Equal(1, await ReadGroupOffsetAsync(group, topic, partition: 0, ct: ct));
 
             await using (var replay = fixture.CreateReplayDb())
             {
@@ -211,7 +214,7 @@ public sealed class KafkaReplayRunnerIntegrationTests(ReplayRunnerInfrastructure
             var completed = await LoadManifestAsync(group, ct);
             Assert.True(completed.Completed);
             Assert.True(completed.AllReached);
-            Assert.Equal(2, ReadGroupOffset(group, topic, partition: 0));
+            Assert.Equal(2, await ReadGroupOffsetAsync(group, topic, partition: 0, ct: ct));
             await using (var replay = fixture.CreateReplayDb())
             {
                 Assert.Equal(1, (await replay.SessionRegistrationStats.SingleAsync(x => x.SessionId == successful.SessionId, ct)).ConfirmedCount);
@@ -245,7 +248,7 @@ public sealed class KafkaReplayRunnerIntegrationTests(ReplayRunnerInfrastructure
             var resumed = await Assert.ThrowsAsync<InvalidOperationException>(() =>
                 RunReplayAsync(topic, group, resume: true, ct: ct));
             Assert.True(resumed.Message.Contains("already completed", StringComparison.OrdinalIgnoreCase));
-            Assert.Equal(1, ReadGroupOffset(group, topic, partition: 0));
+            Assert.Equal(1, await ReadGroupOffsetAsync(group, topic, partition: 0, ct: ct));
 
             // Simulate loss of the local manifest on another machine. Never
             // silently treat a previously committed group as a fresh run.
@@ -254,7 +257,7 @@ public sealed class KafkaReplayRunnerIntegrationTests(ReplayRunnerInfrastructure
             var refused = await Assert.ThrowsAsync<InvalidOperationException>(() =>
                 RunReplayAsync(topic, group, resume: false, ct: ct));
             Assert.True(refused.Message.Contains("already has committed Kafka offsets", StringComparison.OrdinalIgnoreCase));
-            Assert.Equal(1, ReadGroupOffset(group, topic, partition: 0));
+            Assert.Equal(1, await ReadGroupOffsetAsync(group, topic, partition: 0, ct: ct));
 
             await using var replay = fixture.CreateReplayDb();
             Assert.Equal(0, await replay.ProcessedAnalyticsEvents.CountAsync(ct));
@@ -289,7 +292,7 @@ public sealed class KafkaReplayRunnerIntegrationTests(ReplayRunnerInfrastructure
             Assert.True(sqlFault.Triggered, "The targeted SQL persistence fault was not reached.");
             Assert.True(File.Exists(KafkaAnalyticsReplayRunner.GetManifestPath(group)),
                 "Replay snapshot must exist after an event-processing SQL failure.");
-            Assert.Equal(Offset.Unset.Value, ReadGroupOffset(group, topic, partition: 0));
+            Assert.Equal(Offset.Unset.Value, await ReadGroupOffsetAsync(group, topic, partition: 0, ct: ct));
             Assert.False((await LoadManifestAsync(group, ct)).Completed);
 
             // DeleteRecords is used ONLY on a unique topic in the disposable
@@ -309,7 +312,7 @@ public sealed class KafkaReplayRunnerIntegrationTests(ReplayRunnerInfrastructure
                 RunReplayAsync(topic, group, resume: true, ct: ct));
             Assert.True(failure.Message.Contains("retention advanced", StringComparison.OrdinalIgnoreCase));
             Assert.False((await LoadManifestAsync(group, ct)).Completed);
-            Assert.Equal(Offset.Unset.Value, ReadGroupOffset(group, topic, partition: 0));
+            Assert.Equal(Offset.Unset.Value, await ReadGroupOffsetAsync(group, topic, partition: 0, ct: ct));
 
             await using var verify = fixture.CreateReplayDb();
             Assert.Equal(0, await verify.ProcessedAnalyticsEvents.CountAsync(ct));
@@ -355,17 +358,72 @@ public sealed class KafkaReplayRunnerIntegrationTests(ReplayRunnerInfrastructure
             new Message<string, string> { Key = key, Value = value }, ct);
     }
 
-    private long ReadGroupOffset(string group, string topic, int partition)
+    // A successful OffsetFetch confirms that the coordinator can answer for
+    // this exact test group. No Subscribe/Assign/Consume/Commit is performed.
+    // Retry only transient coordinator responses, within the original 10s
+    // read budget; never retry a business assertion or substitute an offset.
+    private async Task<long> ReadGroupOffsetAsync(string group, string topic, int partition,
+        CancellationToken ct)
     {
         using var consumer = new ConsumerBuilder<string, string>(new ConsumerConfig
         {
             BootstrapServers = fixture.BootstrapServers,
             GroupId = group,
-            EnableAutoCommit = false
+            EnableAutoCommit = false,
+            EnableAutoOffsetStore = false
         }).Build();
-        return consumer.Committed(new[] { new TopicPartition(topic, new Partition(partition)) },
-            TimeSpan.FromSeconds(10)).Single().Offset.Value;
+        var partitions = new[] { new TopicPartition(topic, new Partition(partition)) };
+        var budget = TimeSpan.FromSeconds(10);
+        var stopwatch = Stopwatch.StartNew();
+        KafkaException? lastCoordinatorFailure = null;
+        while (stopwatch.Elapsed < budget)
+        {
+            ct.ThrowIfCancellationRequested();
+            var remaining = budget - stopwatch.Elapsed;
+            if (remaining <= TimeSpan.Zero)
+                break;
+            try
+            {
+                var offset = consumer.Committed(partitions, remaining).Single().Offset.Value;
+                ct.ThrowIfCancellationRequested();
+                return offset;
+            }
+            catch (KafkaException ex) when (IsTransientCoordinatorFailure(ex))
+            {
+                lastCoordinatorFailure = ex;
+                Console.WriteLine($"Replay test OffsetFetch coordinator retry for group '{group}', topic '{topic}', partition {partition}: {ex.Message}");
+                remaining = budget - stopwatch.Elapsed;
+                if (remaining <= TimeSpan.Zero)
+                    break;
+                await Task.Delay(TimeSpan.FromMilliseconds(Math.Min(250, remaining.TotalMilliseconds)), ct);
+            }
+        }
+        ct.ThrowIfCancellationRequested();
+        throw new TimeoutException(
+            $"Kafka coordinator did not answer OffsetFetch for group '{group}', topic '{topic}', partition {partition} within the 10-second test read budget.",
+            lastCoordinatorFailure);
     }
+
+    private static bool IsTransientCoordinatorFailure(KafkaException exception)
+    {
+        if (exception.Error.IsFatal)
+            return false;
+        // Committed can report either a request-level error or individual
+        // partition errors. Do not retry mixed results with a permanent error.
+        if (exception is TopicPartitionOffsetException partitionException)
+        {
+            var errors = partitionException.Results.Where(x => x.Error.IsError).ToArray();
+            return errors.Length > 0 && errors.All(x =>
+                !x.Error.IsFatal && IsCoordinatorError(x.Error.Code));
+        }
+        return IsCoordinatorError(exception.Error.Code);
+    }
+
+    private static bool IsCoordinatorError(ErrorCode code) => code is
+        ErrorCode.GroupCoordinatorNotAvailable or
+        ErrorCode.GroupLoadInProgress or
+        ErrorCode.NotCoordinatorForGroup or
+        ErrorCode.Local_WaitCoord;
 
     private void CommitGroupOffset(string group, string topic, int partition, long nextOffset)
     {
@@ -403,6 +461,14 @@ public sealed class KafkaReplayRunnerIntegrationTests(ReplayRunnerInfrastructure
         ILogger<KafkaAnalyticsReplayRunner>? logger = null,
         FailOnceOnEventSaveInterceptor? faultInterceptor = null)
     {
+        // A running Kafka container does not necessarily mean its group
+        // coordinator is ready. Probe the actual group before fresh replay.
+        // Do not assert Unset here: the reused-group scenario deliberately
+        // exercises the runner's refusal to reuse existing committed offsets.
+        // Resume remains unchanged and is not retried on runner failures.
+        if (!resume)
+            _ = await ReadGroupOffsetAsync(group, topic, partition: 0, ct: ct);
+
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddDbContext<AnalyticsDbContext>(options =>

@@ -82,6 +82,9 @@
     <File Path="docs/M5_5_KUBERNETES_VALIDATION_REPORT.md" />
     <File Path="docs/M5_6_KUBERNETES_RUNBOOK.md" />
     <File Path="docs/M6_1_RELEASE_READINESS_REVIEW.md" />
+    <File Path="docs/M6_2A_REGISTRATION_TEST_RELIABILITY.md" />
+    <File Path="docs/M6_2B_KAFKA_REPLAY_TEST_RELIABILITY.md" />
+    <File Path="docs/M6_2C_CI_AND_REPLAY_RELIABILITY.md" />
     <File Path="docs/MESSAGING_DESIGN.md" />
     <File Path="docs/OBSERVABILITY_BASELINE_CHECKS.sql" />
     <File Path="docs/OBSERVABILITY_E2E_CHECKS.sql" />

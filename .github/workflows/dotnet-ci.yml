@@ -41,4 +41,48 @@ jobs:
         run: docker info
 
       - name: Run automated tests
-        run: dotnet test ConferenceProFlow.slnx --configuration Release --no-build --verbosity normal
+        id: tests
+        shell: bash
+        run: |
+          dotnet test ConferenceProFlow.slnx --configuration Release --no-build --verbosity normal --results-directory "$RUNNER_TEMP/conferenceproflow-test-results" --results-directory-layout per-module -- --report-xunit-trx
+
+      - name: Verify test reports on successful execution
+        if: ${{ steps.tests.outcome == 'success' }}
+        shell: bash
+        run: |
+          results="$RUNNER_TEMP/conferenceproflow-test-results"
+          count=$(find "$results" -type f -name '*.trx' | wc -l)
+          echo "TRX reports: $count (expected 5 test projects)"
+          if [ "$count" -ne 5 ]; then
+            echo "::error::Expected one TRX report per test project."
+            exit 1
+          fi
+
+      - name: Upload test reports
+        if: ${{ !cancelled() && (steps.tests.outcome == 'success' || steps.tests.outcome == 'failure') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-results-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/conferenceproflow-test-results/**/*.trx
+          retention-days: 7
+          if-no-files-found: ${{ steps.tests.outcome == 'success' && 'error' || 'warn' }}
+
+      - name: Write test summary
+        if: ${{ !cancelled() && (steps.tests.outcome == 'success' || steps.tests.outcome == 'failure') }}
+        shell: bash
+        env:
+          TEST_OUTCOME: ${{ steps.tests.outcome }}
+          REPORT_ARTIFACT: test-results-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+        run: |
+          results="$RUNNER_TEMP/conferenceproflow-test-results"
+          {
+            echo '## Automated test diagnostics'
+            echo "- Test execution: **$TEST_OUTCOME**"
+            echo "- Test report artifact: $REPORT_ARTIFACT (when reports are available)"
+            echo '- Inspect the original job log and individual TRX reports for failures and counts.'
+            echo '- Automatic test retries: none.'
+            if [ -d "$results" ]; then
+              echo '- TRX report files:'
+              find "$results" -type f -name '*.trx' -printf '  - `%P`\n' | sort
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
