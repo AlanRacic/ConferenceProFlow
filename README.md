@@ -4,13 +4,15 @@
 
 ### Enterprise-style distributed conference management in .NET 10
 
-ConferenceProFlow is an incremental, production-aware backend portfolio project demonstrating **asynchronous messaging, data consistency, concurrency-safe resource allocation, distributed observability, evidence-based performance optimization and automated integration tests**.
+ConferenceProFlow is an incremental, production-aware backend portfolio project demonstrating **asynchronous messaging, data consistency, concurrency-safe resource allocation, distributed observability, evidence-based performance optimization, local Kubernetes deployment and automated integration tests**.
 
 It is intentionally designed to run on a developer machine with Docker and .NET **without paid cloud services**. The platform is **not yet a production-ready public service**; implementation boundaries and remaining work are documented explicitly.
 
-**Project at a glance:** three .NET applications, independently owned SQL databases, RabbitMQ operational messaging, Kafka Analytics and isolated replay, OpenTelemetry/Jaeger tracing, Prometheus/Grafana metrics, k6 workloads and GitHub Actions CI.
+**Project at a glance:** three .NET applications, independently owned SQL databases, RabbitMQ operational messaging, Kafka Analytics and isolated replay, OpenTelemetry/Jaeger tracing, Prometheus/Grafana metrics, k6 workloads, local Kubernetes orchestration and GitHub Actions CI.
 
 **Selected engineering result:** in a local 5 registrations/s comparison, adaptive Registration Outbox polling reduced the sampled peak pending rows from approximately 47 to 6 (~87% lower). All accepted registrations completed in both runs; end-to-end P95 improved only slightly. See the [M4 performance results](#observability-and-performance-m4) for evidence and limitations.
+
+**Kubernetes result:** a capacity-two business scenario passed 20/20 SQL checks; a fourth registration remained Pending during an Allocation Worker interruption and was finalized after recovery. After restarting the Registration Deployment, 21/21 checks passed. See [Kubernetes deployment and validation](#kubernetes-deployment-and-validation-m5).
 
 ## Implemented Architecture (operational and analytics workflow)
 
@@ -115,6 +117,7 @@ The Registration API and Allocation Worker **own separate operational databases*
 - OpenTelemetry application metrics, local Prometheus and Grafana dashboards for business completion, publication/processing outcomes, sampled Outbox backlog and oldest pending age.
 - Repeatable local k6 workloads, read-only SQL business checks and asynchronous stage timing diagnostics.
 - Adaptive Registration RabbitMQ Outbox polling: immediately recheck eligible work after a full batch without publication failures; retain the five-second delay for empty/partial batches and publication failures. Existing publication, retry and quarantine safeguards remain in place.
+- Local Kubernetes: three non-root application images, single-replica Deployments, internal Services, ConfigMaps/Secrets, SQL Server/RabbitMQ/Kafka StatefulSets and PVCs, topic initialization Job, and local port forwarding. Controlled recovery and application pod replacement were validated in M5.5.
 
 **M2.6 verified locally:** A session with capacity 2 received three registrations; two became `Confirmed`, one `Rejected`, and Registration/Allocation databases agreed on the results. A separate recovery exercise showed a registration remained `Pending` while the Allocation Worker was stopped and completed after the Worker restarted. This is a targeted manual demonstration, not exhaustive failure testing.
 
@@ -138,8 +141,9 @@ The Registration API and Allocation Worker **own separate operational databases*
 | Development | Docker Compose, User Secrets, Visual Studio, GitHub Actions CI |
 | Observability | OpenTelemetry, W3C trace context, OTLP, Jaeger, Prometheus, Grafana |
 | Performance | k6 constant-arrival-rate workloads, SQL stage timing diagnostics, adaptive Outbox batch polling |
+| Container orchestration | Docker multi-stage builds, Docker Desktop Kubernetes, kubectl, Deployments, StatefulSets, Services, PVCs, ConfigMaps, Secrets, Jobs |
 
-Kafka publishing, durable Analytics processing, isolated bounded replay and M3.6 local hardening are implemented. M4 adds distributed observability and local performance diagnosis and optimization. Kubernetes deployment and production capacity qualification remain later work. MassTransit is **not used** by the implemented RabbitMQ pipeline.
+Kafka publishing, durable Analytics processing, isolated bounded replay and M3.6 local hardening are implemented. M4 adds distributed observability and local performance diagnosis and optimization. M5 adds local Kubernetes deployment and functional recovery validation. Production capacity qualification remains later work. MassTransit is **not used** by the implemented RabbitMQ pipeline.
 
 ## Quick Start (Local)
 
@@ -190,6 +194,10 @@ docker compose -f infrastructure/compose.metrics.yaml up -d
 Jaeger UI: `http://127.0.0.1:16686`; Prometheus: `http://127.0.0.1:9090`; Grafana: `http://127.0.0.1:3000`.
 
 Starting the backends alone does not enable application telemetry. Follow the [Jaeger setup](docs/OBSERVABILITY_LOCAL_JAEGER.md), [tracing E2E runbook](docs/OBSERVABILITY_E2E_RUNBOOK.md), [Prometheus/Grafana setup](docs/M4_3_PROMETHEUS_GRAFANA_LOCAL.md) and [metrics E2E validation](docs/M4_3_APPLICATION_METRICS_E2E_VALIDATION.md) for the application settings and business demonstration. Use the existing [performance runbook](docs/M4_5_BASELINE_RUNBOOK.md) for bounded load experiments and the [final M4.5 report](docs/M4_5_FINAL_VALIDATION_REPORT.md) for the reduced experiment scope and evidence. Use fresh synthetic sessions, seed the required Allocation inventory, verify preflight PASS and check final SQL state after processing drains.
+
+### Alternative: Local Kubernetes (M5)
+
+For the containerized workflow, use the [Kubernetes deployment and operations runbook](docs/M5_6_KUBERNETES_RUNBOOK.md). It covers first-time setup, local images, credentials, migration ordering, port forwarding, safe shutdown/resume and the validated business demo. Do not mix the Compose databases/brokers with the separate Kubernetes data stores. Docker Desktop Kubernetes with the local `docker-desktop` context, a default StorageClass and a compatible local image store is the reference environment.
 
 ## Build and Test
 
@@ -264,6 +272,15 @@ The current GitHub Actions workflow runs restore, Release build, Docker availabi
 - [Adaptive Polling Performance Results (M4.5)](docs/M4_5_FINAL_VALIDATION_REPORT.md)
 - [M4 Milestone Validation & Reviewer Path (M4.6)](docs/M4_MILESTONE_VALIDATION.md)
 
+- [Kubernetes Foundation (M5.1)](docs/M5_1_KUBERNETES_FOUNDATION.md)
+- [Application Images (M5.2)](docs/M5_2_APPLICATION_IMAGES.md)
+- [Stateful Data Infrastructure (M5.3)](docs/M5_3_KUBERNETES_DATA_INFRASTRUCTURE.md)
+- [Application Deployment and Migrations (M5.4)](docs/M5_4_KUBERNETES_APPLICATION_DEPLOYMENT.md)
+- [End-to-End Business Validation (M5.5A)](docs/M5_5A_KUBERNETES_E2E_VALIDATION.md)
+- [Recovery and Rollout (M5.5B)](docs/M5_5B_KUBERNETES_RECOVERY_AND_ROLLOUT.md)
+- [Kubernetes Validation Results (M5.5)](docs/M5_5_KUBERNETES_VALIDATION_REPORT.md)
+- [Kubernetes Deployment and Operations Runbook (M5.6)](docs/M5_6_KUBERNETES_RUNBOOK.md)
+
 ## Observability and Performance (M4)
 
 OpenTelemetry traces and application metrics provide visibility across the asynchronous workflow without conflating HTTP acknowledgement, business finalization and Analytics processing. Local Jaeger displays traces from the three .NET applications; persisted trace context and messaging headers support causal correlation across asynchronous boundaries. Prometheus and Grafana expose publication outcomes, processing counters and sampled pending work. Individual cross-trace links were not independently captured in the M4.2 validation report; no single uninterrupted trace is asserted.
@@ -285,6 +302,34 @@ Each retained workload offered registrations for 60 seconds; one iteration creat
 
 The main observed improvement is lower sampled Registration Outbox accumulation at 5/s (~87% lower), not an equivalent decrease in business latency. The original 30% end-to-end P95 improvement target was not reached; the stage-specific publication P95 target was not remeasured. One run per rate/version, changing warm state, a PC restart and accumulated SQL data limit comparability. Sampled gauge maxima are not exact peaks. This is an exploratory local experiment, not evidence of sustainable production throughput, high availability or SLO compliance. See [M4.5 final results](docs/M4_5_FINAL_VALIDATION_REPORT.md) and the [M4 milestone review](docs/M4_MILESTONE_VALIDATION.md) for full evidence, exclusions and unresolved CI reliability items.
 
+## Kubernetes Deployment and Validation (M5)
+
+```text
+Docker Desktop Kubernetes — conferenceproflow namespace
+  Registration API (Deployment, 1 replica, Recreate) <- local API tunnel :18080
+  Allocation Worker (Deployment, 1 replica, Recreate)
+  Analytics Worker (Deployment, 1 replica, Recreate)
+      | internal DNS, configuration and locally created Secrets
+      +-- SQL Server (StatefulSet + PVC, sqlserver:1433)
+      +-- RabbitMQ (StatefulSet + PVC, rabbitmq:5672)
+      +-- Kafka (StatefulSet + PVC, kafka:19092)
+  Kafka topic initialization Job; internal ClusterIP Services
+```
+
+The three application databases are logically service-owned on one local SQL Server instance. The existing Compose environment remains independent. The Kubernetes deployment uses existing EF Core migrations applied explicitly before workloads start. It uses local image tags (`m5-local`), not a hosted registry. The API has basic HTTP startup/readiness/liveness probes; worker readiness does not establish downstream business readiness.
+
+| Local scenario (same capacity-two session) | Initial | Allocation stopped | After recovery | After API restart |
+|---|---:|---:|---:|---:|
+| Total registrations | 3 | 4 | 4 | 4 |
+| Confirmed / Rejected / Pending | 2 / 1 / 0 | 2 / 1 / 1 | 2 / 2 / 0 | 2 / 2 / 0 |
+| Reserved seats | 2 | 2 | 2 | 2 |
+| Analytics processed events | 3 | 3 | 4 | 4 |
+| SQL checks | 20/20 | 21/21 | 21/21 | 21/21 |
+
+The fourth request was accepted while Allocation was scaled to zero; after restoring one replica it was rejected because capacity was full, without another POST. The final state survived replacement of the Registration application pod. All PVCs were Bound in the final evidence. Intermediate recovery was reported by the developer; final results were captured in screenshots. See the [validation report](docs/M5_5_KUBERNETES_VALIDATION_REPORT.md) for exclusions and evidence boundaries.
+
+Recreate intentionally avoids ordinary update overlap at the expense of downtime. This is not a demonstration of safe multi-replica processing, a new-version rollout/rollback, broker/node failover or storage-loss recovery. Telemetry and load experiments were performed in the earlier local Compose workflow, not qualified inside Kubernetes. See the [operations runbook](docs/M5_6_KUBERNETES_RUNBOOK.md) for setup and resume instructions. Full fresh-cluster reproduction is not independently established by the M5.5 scenarios.
+
 ## Project Status and Next Steps
 
 | Milestone | Scope | Status |
@@ -292,11 +337,11 @@ The main observed improvement is lower sampled Registration Outbox accumulation 
 | M1 | Core Registration API | Implemented |
 | M2 | RabbitMQ messaging and distributed Allocation | Implemented |
 | M3 | Kafka Analytics, bounded replay and targeted hardening | Implemented |
-| M4 | Observability, performance diagnosis and adaptive Outbox polling | M4.1–M4.5 implemented and validated; M4.6 closure review |
-| M5 | Local Kubernetes orchestration | Next |
+| M4 | Observability, performance diagnosis and adaptive Outbox polling | Implemented, validated and closed |
+| M5 | Local Kubernetes orchestration | M5.1–M5.5 implemented and validated; M5.6 runbook/closure review |
 | M6 | Delivery and final review, including test/CI reliability | Planned |
 
-Next: complete M4.6 documentation review and CI, then proceed to local Kubernetes deployment with explicit health, configuration, resource and rollout safeguards. Automatic session inventory provisioning, production authentication, distributed publisher coordination and production operational monitoring remain separate future work.
+Next: complete the M5.6 operational review and CI, then M6 delivery and final review, including test-suite and CI reliability. Automatic session inventory provisioning, production authentication, distributed publisher coordination and production operational monitoring remain separate future work.
 
 ### Explicit Current Limitations
 
@@ -310,6 +355,6 @@ Next: complete M4.6 documentation review and CI, then proceed to local Kubernete
 - The current design does not provide global distributed transactions, guaranteed FIFO business decisions across services, or comprehensive automated full-system E2E and chaos tests.
 - Local tracing, metrics and dashboards are implemented, but comprehensive operational alerting, telemetry retention and production observability qualification remain future work. The bounded local performance tests do not establish production capacity or latency SLOs.
 - Intermittent Registration and Analytics integration-test failures have passed on rerun; their root causes are not confirmed. Test/CI reliability review is deferred to M6 unless the failures become reproducible or block delivery.
-- Kubernetes deployment, multi-replica processing safety, production secrets management and stronger security boundaries remain future work.
+- Kubernetes is local, single-node and single-replica. No safe concurrent-replica qualification, HA, HPA, versioned rollout/rollback, cluster-loss recovery or Kubernetes-specific observability/performance qualification is claimed. Local SQL `sa`, trusted local certificates, mutable image tags and locally created Kubernetes Secrets are development choices, not production release/security controls. Full fresh-cluster reproduction is not independently validated.
 
 The focus is **production-aware engineering with explicit tradeoffs**, not a claim that this incremental portfolio platform is production-ready.
