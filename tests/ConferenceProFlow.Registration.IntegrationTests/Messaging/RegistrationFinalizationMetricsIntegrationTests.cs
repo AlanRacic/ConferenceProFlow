@@ -14,6 +14,7 @@ namespace ConferenceProFlow.Registration.IntegrationTests.Messaging;
 /// Real SQL Server integration check for the M4.3 business metric boundary.
 /// Reuses the existing SQL fixture type; run integration projects sequentially locally.
 /// </summary>
+[Collection("Registration process-wide metrics")]
 public sealed class RegistrationFinalizationMetricsIntegrationTests
     : IClassFixture<ResultReconciliationSqlFixture>
 {
@@ -135,4 +136,12 @@ public sealed class RegistrationFinalizationMetricsIntegrationTests
 
     private readonly record struct MetricSample(
         string Name, double Value, string? Outcome, bool OnlyOutcomeTag);
+}
+
+// The production Meter is static and publishes process-wide measurements.
+// Run this listener-based collection without other collections in the same
+// test assembly; do not add registration IDs to metric labels for test isolation.
+[CollectionDefinition("Registration process-wide metrics", DisableParallelization = true)]
+public sealed class RegistrationProcessWideMetricsCollection
+{
 }

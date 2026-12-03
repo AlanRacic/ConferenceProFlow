@@ -116,7 +116,7 @@ public sealed class KafkaAnalyticsReplayRunner(
             snapshot = CaptureSnapshot(admin, consumer, settings);
             // A fresh group must not already contain committed offsets, even if
             // its local manifest was deleted or this is another computer.
-            var prior = GetCommittedOffsets(consumer, snapshot.Partitions);
+            var prior = await GetCommittedOffsetsAsync(consumer, snapshot.Partitions, cancellationToken);
             if (prior.Values.Any(offset => offset >= 0))
                 throw new InvalidOperationException(
                     "Replay GroupId already has committed Kafka offsets. Use a new group for a fresh replay.");
@@ -127,7 +127,7 @@ public sealed class KafkaAnalyticsReplayRunner(
         // Committed offsets are the truth after interruption. This deliberately
         // does not trust optimistic NextOffset values from a previous manifest
         // write; the SQL idempotency ledger covers Kafka commit ambiguity.
-        var committed = GetCommittedOffsets(consumer, snapshot.Partitions);
+        var committed = await GetCommittedOffsetsAsync(consumer, snapshot.Partitions, cancellationToken);
         foreach (var window in snapshot.Partitions)
         {
             var next = committed[window.Partition] >= 0 ? committed[window.Partition] : window.Low;
@@ -301,12 +301,15 @@ public sealed class KafkaAnalyticsReplayRunner(
         return snapshot;
     }
 
-    private Dictionary<int, long> GetCommittedOffsets(
-        IConsumer<string, string> consumer, IReadOnlyCollection<ReplayPartitionWindow> windows)
+    private async Task<Dictionary<int, long>> GetCommittedOffsetsAsync(
+        IConsumer<string, string> consumer, IReadOnlyCollection<ReplayPartitionWindow> windows,
+        CancellationToken cancellationToken)
     {
         var partitions = windows.Select(p =>
             new TopicPartition(settings.Topic, new Partition(p.Partition))).ToList();
-        var committed = consumer.Committed(partitions, KafkaTimeout);
+        var committed = await KafkaReplayOffsetReader.ReadAsync(
+            timeout => consumer.Committed(partitions, timeout), KafkaTimeout,
+            settings.GroupId, settings.Topic, logger, cancellationToken);
         if (committed.Count != windows.Count)
             throw new InvalidOperationException("Kafka returned incomplete committed-offset metadata.");
         return committed.ToDictionary(x => x.Partition.Value, x => x.Offset.Value);

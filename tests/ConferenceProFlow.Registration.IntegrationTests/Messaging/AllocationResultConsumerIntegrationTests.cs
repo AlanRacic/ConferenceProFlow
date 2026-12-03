@@ -13,6 +13,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using RabbitMQ.Client;
 using Testcontainers.RabbitMq;
 using Xunit;
@@ -97,7 +99,8 @@ public sealed class AllocationResultConsumerIntegrationTests :
 
     private RegistrationDbContext CreateDbContext() => _sqlFixture.CreateDbContext();
 
-    private async Task StartConsumerAsync(string? connectionStringOverride = null)
+    private async Task StartConsumerAsync(
+        string? connectionStringOverride = null, ILoggerProvider? loggerProvider = null)
     {
         if (_consumerHost is not null)
             throw new InvalidOperationException("Consumer host is already running.");
@@ -109,6 +112,8 @@ public sealed class AllocationResultConsumerIntegrationTests :
 
         var rabbitFactory = CreateRabbitFactory();
         var builder = Host.CreateApplicationBuilder();
+        if (loggerProvider is not null)
+            builder.Logging.AddProvider(loggerProvider);
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["RabbitMq:HostName"] = rabbitFactory.HostName,
@@ -504,14 +509,16 @@ public sealed class AllocationResultConsumerIntegrationTests :
             ConnectTimeout = 2
         }.ConnectionString;
 
-        await StartConsumerAsync(broken);
+        using var failureObserver = new ProcessingFailureObserver();
+        await StartConsumerAsync(broken, failureObserver);
         await PublishAsync(decision);
-        // Ready=0 and consumer=1 means the broker has delivered the message, but no durable processing can succeed against the nonexistent DB.
-        await WaitUntilAsync(async () =>
-        {
-            var (ready, consumers) = await MainQueueStateAsync();
-            return ready == 0 && consumers == 1;
-        }, "Broken-SQL consumer did not receive the message.");
+
+        // The consumer may already have closed its channel and returned the message
+        // by the next queue-state poll. Observe its actual processing failure instead.
+        var failure = await failureObserver.Failure.WaitAsync(
+            WaitTimeout, TestContext.Current.CancellationToken);
+        Assert.True(IsMissingDatabaseFailure(failure),
+            $"Expected the deliberately missing SQL database (error 4060), but received: {failure}");
         await StopConsumerAsync();
 
         await WaitUntilAsync(async () =>
@@ -521,6 +528,9 @@ public sealed class AllocationResultConsumerIntegrationTests :
         }, "Unacknowledged delivery was not returned to the queue on shutdown.");
         Assert.False(await db.AllocationResultInboxMessages
             .AnyAsync(x => x.Id == decision.MessageId, TestContext.Current.CancellationToken));
+        Assert.Equal(RegistrationStatus.Pending,
+            (await db.Registrations.AsNoTracking().SingleAsync(
+                x => x.Id == registrationId, TestContext.Current.CancellationToken)).Status);
 
         await StartConsumerAsync();
         await WaitForReceiptAsync(decision.MessageId);
@@ -528,5 +538,46 @@ public sealed class AllocationResultConsumerIntegrationTests :
         Assert.Equal(RegistrationStatus.Confirmed,
             (await db.Registrations.AsNoTracking().SingleAsync(
                 x => x.Id == registrationId, TestContext.Current.CancellationToken)).Status);
+        Assert.Equal(1, await db.AllocationResultInboxMessages.CountAsync(
+            x => x.RegistrationId == registrationId, TestContext.Current.CancellationToken));
+    }
+
+    private static bool IsMissingDatabaseFailure(Exception failure)
+    {
+        for (Exception? current = failure; current is not null; current = current.InnerException)
+        {
+            if (current is SqlException sql && sql.Errors.Cast<SqlError>().Any(error => error.Number == 4060))
+                return true;
+        }
+        return false;
+    }
+
+    // Observe the existing error path without changing the production service,
+    // replacing reconciliation, mocking RabbitMQ, or suppressing the usual logs.
+    private sealed class ProcessingFailureObserver : ILoggerProvider, ILogger
+    {
+        private readonly TaskCompletionSource<Exception> _failure =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task<Exception> Failure => _failure.Task;
+
+        public ILogger CreateLogger(string categoryName) =>
+            categoryName == typeof(AllocationResultConsumerService).FullName ? this : NullLogger.Instance;
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => logLevel == LogLevel.Error;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state,
+            Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (IsEnabled(logLevel) && exception is not null &&
+                formatter(state, exception) == "Allocation result processing failed. Restarting the session without ACK.")
+            {
+                _failure.TrySetResult(exception);
+            }
+        }
+
+        public void Dispose() { }
     }
 }
