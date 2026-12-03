@@ -80,6 +80,7 @@
     <File Path="docs/M5_5B_K8S_RECOVERY_PENDING_CHECKS.sql" />
     <File Path="docs/M5_5B_KUBERNETES_RECOVERY_AND_ROLLOUT.md" />
     <File Path="docs/M5_5_KUBERNETES_VALIDATION_REPORT.md" />
+    <File Path="docs/M5_6_KUBERNETES_RUNBOOK.md" />
     <File Path="docs/MESSAGING_DESIGN.md" />
     <File Path="docs/OBSERVABILITY_BASELINE_CHECKS.sql" />
     <File Path="docs/OBSERVABILITY_E2E_CHECKS.sql" />
