@@ -56,7 +56,7 @@ This is **at-least-once delivery with idempotent processing and eventual consist
 
 | Evidence | Observed result |
 |---|---|
-| Automated regression | **424/424 passing tests**, zero failed or skipped; five TRX reports in [CI run #66](https://github.com/AlanRacic/ConferenceProFlow/actions/runs/47157726696) |
+| Automated regression | **424/424 passing tests**, zero failed or skipped; five TRX reports in [CI run #68](https://github.com/AlanRacic/ConferenceProFlow/actions/runs/47165080471) |
 | Business correctness | Two seats, three requests: two confirmed and one rejected; no overbooking ([E2E guide](docs/ALLOCATION_E2E_DEMO.md)) |
 | Kubernetes recovery | Fourth registration stays pending while Allocation is stopped and is rejected after recovery without resubmission; 21/21 SQL checks after API pod restart ([validation report](docs/M5_5_KUBERNETES_VALIDATION_REPORT.md)) |
 | Performance diagnosis | At five offered registrations/s, sampled peak Registration Outbox backlog fell from about 47 to 6 rows (~87% lower); all accepted registrations finalized ([experiment report](docs/M4_5_FINAL_VALIDATION_REPORT.md)) |
@@ -160,9 +160,9 @@ The [technical walkthrough](docs/PORTFOLIO_TECHNICAL_OVERVIEW.md) provides the c
 | M3 | Kafka Analytics and isolated replay | Complete |
 | M4 | Observability and performance | Complete |
 | M5 | Local Kubernetes | Complete |
-| M6 | Delivery and final review | M6.1–M6.4 complete; M6.5 portfolio review and M6.6 release in progress |
+| M6 | Delivery and final review | M6.1–M6.5 complete; M6.6 final release review documented |
 
-See the [Project Charter](docs/PROJECT_CHARTER.md), [architecture](docs/ARCHITECTURE.md), [release readiness review](docs/M6_1_RELEASE_READINESS_REVIEW.md) and [delivery review](docs/M6_4_DELIVERY_REPRODUCIBILITY.md). The final release tag will be created after M6.6 validation.
+See the [Project Charter](docs/PROJECT_CHARTER.md), [architecture](docs/ARCHITECTURE.md), [release readiness review](docs/M6_1_RELEASE_READINESS_REVIEW.md) and [delivery review](docs/M6_4_DELIVERY_REPRODUCIBILITY.md). The [final release validation](docs/M6_6_FINAL_RELEASE_VALIDATION.md) records requirement coverage, evidence and accepted limitations. The `v1.0.0` release identifies the defined local portfolio scope, not production certification. See [GitHub Releases](https://github.com/AlanRacic/ConferenceProFlow/releases) for published versions and their final CI evidence.
 
 ## License
 
