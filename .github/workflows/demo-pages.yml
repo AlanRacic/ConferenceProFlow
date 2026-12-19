@@ -1,0 +1,67 @@
+name: ConferenceProFlow demo
+
+on:
+  pull_request:
+    branches: [master]
+    paths:
+      - 'demo/index.html'
+      - '.github/workflows/demo-pages.yml'
+  push:
+    branches: [master]
+    paths:
+      - 'demo/index.html'
+      - '.github/workflows/demo-pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: demo-pages-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate static demo
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Check HTML entry point and JavaScript syntax
+        run: |
+          test -s demo/index.html
+          test ! -L demo/index.html
+          node <<'NODE'
+          const html = require('node:fs').readFileSync('demo/index.html', 'utf8');
+          const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/gi)];
+          if (!scripts.length) throw new Error('Missing inline demo script');
+          for (const [, code] of scripts) new (require('node:vm').Script)(code);
+          NODE
+
+      - name: Stage only the standalone demo
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+        run: install -D -m 644 demo/index.html "$RUNNER_TEMP/site/index.html"
+
+      - name: Upload Pages artifact
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: ${{ runner.temp }}/site
+
+  deploy:
+    name: Publish demo
+    needs: validate
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
