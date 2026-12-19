@@ -1,4 +1,4 @@
--- ConferenceProFlow M2.5 — development-only session inventory provisioning.
+-- ConferenceProFlow M2.5 - development-only session inventory provisioning.
 -- Run AFTER creating the demo session in docs/ALLOCATION_E2E.http
 -- and BEFORE creating its first registration.
 -- Connect to the local development SQL Server: 127.0.0.1,14333.
@@ -10,12 +10,12 @@ GO
 SET NOCOUNT ON;
 
 -- Paste `id` from the `demoCreateSession` HTTP response below.
-DECLARE @SessionIdText nvarchar(36) = N'a9e3fd76-69a5-4f64-9ff1-7112abd2c628';
+DECLARE @SessionIdText nvarchar(36) = N'PASTE-SESSION-GUID-HERE';
 DECLARE @SessionId uniqueidentifier = TRY_CONVERT(uniqueidentifier, @SessionIdText);
 DECLARE @Capacity int = 2;
 
 IF @SessionId IS NULL
-    THROW 51001, 'Replace a9e3fd76-69a5-4f64-9ff1-7112abd2c628 with the real demo session GUID.', 1;
+    THROW 51001, 'Replace the placeholder with the session GUID returned by demoCreateSession.', 1;
 
 IF @Capacity <= 0
     THROW 51002, 'Capacity must be positive.', 1;

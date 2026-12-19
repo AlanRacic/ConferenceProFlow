@@ -2,168 +2,135 @@
 
 [![.NET CI](https://github.com/AlanRacic/ConferenceProFlow/actions/workflows/dotnet-ci.yml/badge.svg?branch=master)](https://github.com/AlanRacic/ConferenceProFlow/actions/workflows/dotnet-ci.yml)
 
-### Distributed conference registration and seat allocation in .NET 10
+**What happens when 100 people request the last 10 seats?** ConferenceProFlow accepts registrations asynchronously, protects session capacity in SQL Server and delivers a final decision to each applicant through the registration API.
 
-ConferenceProFlow is a production-aware backend portfolio project built around a real conference-management problem: accepting registrations asynchronously, allocating limited seats without overbooking, and maintaining an independent analytics projection even when services or brokers are temporarily unavailable.
+**[Explore the interactive simulation](https://alanracic.github.io/ConferenceProFlow/)** · [Run the local demo](#run-the-local-demo) · [Inspect the concurrency test](tests/ConferenceProFlow.Allocation.IntegrationTests/Processing/AllocationConcurrencyIntegrationTests.cs#L153) · [Technical walkthrough](docs/PORTFOLIO_TECHNICAL_OVERVIEW.md)
 
-Three independently deployed .NET applications communicate through RabbitMQ and Apache Kafka, with service-owned SQL databases, durable messaging, distributed observability, automated tests and local Kubernetes orchestration. The project is designed to run locally without paid cloud services; it is not a publicly secured production service.
-
-**Start here:** [Architecture](#architecture) · [Engineering highlights](#engineering-highlights) · [Validation results](#validation-results) · [Run locally](#run-locally) · [Technical walkthrough](docs/PORTFOLIO_TECHNICAL_OVERVIEW.md)
-
-## Engineering highlights
-
-| Engineering problem | Implemented approach |
-|---|---|
-| Reliable asynchronous work | Transactional Outbox, durable SQL Inbox, RabbitMQ publisher confirmations and manual acknowledgements |
-| Concurrent seat allocation | Local SQL transaction, `RowVersion` optimistic concurrency, bounded retries and database uniqueness constraints |
-| Duplicate or conflicting deliveries | Stable event identity, idempotent handlers, durable receipts and parking/quarantine paths |
-| Independent analytics | Kafka finalization events, SQL projection and deduplication ledger; offsets committed after durable SQL handling |
-| Replay and recovery | Isolated bounded Kafka replay, per-partition snapshot, explicit resume and retention-gap refusal; bounded transient offset-read retries |
-| Operational visibility | OpenTelemetry, Jaeger, Prometheus, Grafana and SQL stage diagnostics |
-| Evidence-based optimization | Adaptive Outbox polling after successful full batches, retaining the idle/failure delay |
-| Delivery quality | xUnit/Testcontainers, GitHub Actions, TRX artifacts, NuGet advisory gate, non-root images and local Kubernetes |
+The browser simulation illustrates six scenarios with sample data. Try **Worker offline** to see a request wait in RabbitMQ, then select **Resume worker**. In **Kafka offline**, the registration is already final while analytics waits. The simulation runs entirely in the browser. The local demo below exercises the actual .NET services.
 
 ## Architecture
 
+Three .NET 10 applications own separate SQL Server databases. RabbitMQ carries seat requests and decisions. Kafka lets Analytics consume and replay finalized registrations independently.
+
 ```mermaid
-flowchart TD
-    Client[HTTP client] -->|Submit registration / read status| R[Registration API]
-    R <-->|Registration state and outboxes| RDB[(Registration DB)]
-    R -->|registration.requested.v1| RMQ[RabbitMQ]
-    RMQ -->|Request delivery| A[Allocation Worker]
-    A <-->|Inventory, inbox, decisions and outbox| ADB[(Allocation DB)]
-    A -->|allocation.decided.v1| RMQ
-    RMQ -->|Result delivery| R
-    R -->|RegistrationFinalizedV1 via analytics outbox| K[Apache Kafka]
-    K -->|Live consumer group| AN[Analytics Worker]
-    AN <-->|Deduplication ledger and projection| ANDB[(Analytics DB)]
-    K -.->|Separate replay group| RP[Analytics Worker: isolated replay mode]
-    RP --> REPLAY[(Replay DB)]
+flowchart LR
+    R[Registration API] -->|Request| Q[RabbitMQ]
+    Q -->|Deliver request| A[Allocation Worker]
+    A -->|Decision| Q
+    Q -->|Return decision| R
+    R -->|Finalized registration| K[Apache Kafka]
+    K --> W[Analytics Worker]
+    R --- RD[(Registration DB)]
+    A --- AD[(Allocation DB)]
+    W --- WD[(Analytics DB)]
 ```
 
-The diagram shows logical ownership and event flow, not a physical infrastructure topology. The optional replay mode is not a fourth independently deployed application; it uses the Analytics Worker with a separate database and consumer group. Local SQL databases share a SQL Server instance. See the [technical walkthrough](docs/PORTFOLIO_TECHNICAL_OVERVIEW.md) for transaction boundaries and source-code entry points.
+1. **Accept a request.** The [Registration API](src/ConferenceProFlow.Registration.Api/Features/Registrations/RegistrationEndpoints.cs) saves a `Pending` registration and an outbox message in the same transaction. HTTP `201 Created` confirms receipt. The client can retrieve the decision with `GET /api/registrations/{id}`.
+2. **Reserve a seat.** Allocation persists each request in a [SQL inbox](src/ConferenceProFlow.Allocation.Worker/Messaging/Consumers/RegistrationRequestConsumerService.cs) before acknowledging delivery. The [processor](src/ConferenceProFlow.Allocation.Worker/Processing/AllocationProcessingService.cs) commits the inventory change, decision, inbox state and outgoing event together. A stale row version triggers a bounded retry of the decision.
+3. **Reconcile the result.** [Registration](src/ConferenceProFlow.Registration.Api/Infrastructure/Inbox/AllocationResultReconciliationService.cs) records the incoming decision, sets the status to `Confirmed` or `Rejected` and writes the analytics outbox event atomically.
+4. **Update analytics.** The [Analytics Worker](src/ConferenceProFlow.Analytics.Worker/Application/Processing/AnalyticsEventProcessingService.cs) deduplicates events and updates its SQL projection before the consumer commits Kafka offsets.
 
-### Business workflow
+Delivery is **at least once**. Idempotent processing and local transactions allow the services to converge without a distributed transaction.
 
-1. Registration API accepts a request as `Pending` and atomically persists the registration and its request Outbox event.
-2. The Outbox publisher sends the request to RabbitMQ. Allocation records the request durably before acknowledging delivery, then decides whether a seat is available.
-3. Allocation persists its decision, inventory change, Inbox state and result Outbox within its own SQL transaction. Registration reconciles the result to `Confirmed` or `Rejected`.
-4. Registration persists the finalized state and corresponding analytics event atomically. Kafka delivers finalization events to the Analytics Worker, which updates its own SQL projection and commits offsets after durable handling.
+## What the tests and measurements show
 
-This is **at-least-once delivery with idempotent processing and eventual consistency**, not a distributed SQL transaction or a global exactly-once guarantee.
+| Scenario | Observed result | Evidence |
+|---|---|---|
+| Limited capacity | 100 inbox requests, up to 8 concurrent processors, 10 confirmations and 90 rejections | [SQL concurrency test](tests/ConferenceProFlow.Allocation.IntegrationTests/Processing/AllocationConcurrencyIntegrationTests.cs#L153) |
+| Duplicate delivery | Repeated delivery of the same message creates one inbox record | [Inbox tests](tests/ConferenceProFlow.Allocation.IntegrationTests/Persistence/InboxReceiveIntegrationTests.cs) |
+| Allocation outage | A fourth request stayed pending and was rejected after recovery without resubmission | [Local Kubernetes validation](docs/M5_5_KUBERNETES_VALIDATION_REPORT.md) |
+| Kafka outage | The publisher recorded the failure and retried the same event after restart | [Outbox integration tests](tests/ConferenceProFlow.Registration.IntegrationTests/Messaging/KafkaAnalyticsOutboxPublisherIntegrationTests.cs) |
+| Regression suite | 424 tests passed across five test projects, with no failures or skips at commit `5d7fa0f` | [GitHub Actions run 73](https://github.com/AlanRacic/ConferenceProFlow/actions/runs/50279644639) |
 
-## Validation results
+**Performance investigation.** At five offered registrations per second, the sampled peak Registration Outbox backlog fell from about 47 rows to 6 after the publisher began polling immediately after successful full batches. End-to-end finalization P95 moved only from roughly 26.5 s to 25–26 s, short of the 30% target. The [local k6 experiment](docs/M4_5_FINAL_VALIDATION_REPORT.md) retained one run per configuration and rate. These observations do not establish production throughput.
 
-| Evidence | Observed result |
-|---|---|
-| Automated regression | **424/424 passing tests**, zero failed or skipped; five TRX reports in [CI run #68](https://github.com/AlanRacic/ConferenceProFlow/actions/runs/47165080471) |
-| Business correctness | Two seats, three requests: two confirmed and one rejected; no overbooking ([E2E guide](docs/ALLOCATION_E2E_DEMO.md)) |
-| Kubernetes recovery | Fourth registration stays pending while Allocation is stopped and is rejected after recovery without resubmission; 21/21 SQL checks after API pod restart ([validation report](docs/M5_5_KUBERNETES_VALIDATION_REPORT.md)) |
-| Performance diagnosis | At five offered registrations/s, sampled peak Registration Outbox backlog fell from about 47 to 6 rows (~87% lower); all accepted registrations finalized ([experiment report](docs/M4_5_FINAL_VALIDATION_REPORT.md)) |
-| CI reliability | Targeted fixes based on actual failing CI logs: metrics isolation, deterministic recovery observation, Kafka coordinator readiness and bounded offset reads ([reliability review](docs/M6_2C_CI_AND_REPLAY_RELIABILITY.md)) |
-| Dependency security | Direct/transitive NuGet audit reported no known vulnerable packages across eight solution projects on 3 December 2026; ongoing CI advisory gate ([security review](docs/M6_3_SECURITY_CONFIGURATION_DEPENDENCY_REVIEW.md)) |
-| Build and operations | Clean checkout restore/build, three application image builds, Kubernetes pause/resume and access to prior conference data validated locally ([delivery review](docs/M6_4_DELIVERY_REPRODUCIBILITY.md)) |
+## Run the local demo
 
-Performance results are exploratory local observations from one retained run per configuration/rate, not production throughput or SLO measurements. End-to-end finalization P95 improved only slightly at 5/s (about 26.5 s to 25–26 s); the original 30% target was not reached. Kubernetes validation is local and single-replica. Local observations and hosted CI evidence are distinguished in the linked reports.
+The [PowerShell script](scripts/demo/Invoke-AllocationDemo.ps1) creates a conference, a two-seat session and three participants. It provisions the session inventory, submits three registrations, polls their status and verifies the reserved count in SQL Server.
 
-## Technology stack
+### First-time setup
 
-| Area | Technologies |
-|---|---|
-| Backend | C#, .NET 10, ASP.NET Core Minimal API, .NET Generic Host |
-| Data | SQL Server 2022, EF Core 10, migrations, relational constraints, optimistic concurrency |
-| Messaging | RabbitMQ (`RabbitMQ.Client` 7.x), Apache Kafka 4.4.0 (`Confluent.Kafka`) |
-| Observability | OpenTelemetry, W3C trace context, OTLP, Jaeger, Prometheus, Grafana |
-| Testing & performance | xUnit v3, Microsoft.Testing.Platform, Testcontainers, k6 |
-| Delivery | Docker Compose, multi-stage non-root application images, Docker Desktop Kubernetes, GitHub Actions |
+Use .NET 10 SDK, PowerShell 7.3 or later and Docker Desktop with Linux containers. Run commands from the repository root in separate terminals as indicated. The basic demo uses SQL Server and RabbitMQ. Kafka, Analytics and Kubernetes are optional.
 
-## Run locally
-
-Choose the smallest path that matches your goal. Kubernetes, observability and Kafka replay are optional for a basic source review or Registration/Allocation demo.
-
-### 1. Build and automated tests
-
-Prerequisites: Git and .NET 10 SDK. Docker Desktop with Linux containers (or a compatible Docker environment) is required for the Testcontainers integration tests; Kubernetes is not required. Run from a new checkout in PowerShell:
-
-```powershell
-git clone https://github.com/AlanRacic/ConferenceProFlow.git
-```
-
-```powershell
-cd ConferenceProFlow
-```
-
-```powershell
-dotnet tool restore
-```
-
-```powershell
-dotnet restore ConferenceProFlow.slnx -p:NuGetAudit=true -p:NuGetAuditMode=all -p:NuGetAuditLevel=low '-warnaserror:NU1900,NU1903,NU1904,NU1905'
-```
-
-```powershell
-dotnet build ConferenceProFlow.slnx --configuration Release --no-restore
-```
-
-```powershell
-dotnet test ConferenceProFlow.slnx --configuration Release --no-build --verbosity normal
-```
-
-The suite uses isolated Testcontainers, not your configured operational databases. On a resource-constrained machine, follow the [per-project test guide](docs/TESTING_RESOURCE_CONSTRAINED.md) instead of running all integration projects concurrently. See [delivery and reproducibility](docs/M6_4_DELIVERY_REPRODUCIBILITY.md) for environment boundaries and the clean-checkout evidence.
-
-### 2. Smallest business demo: Registration + Allocation
-
-Use [Local Development](docs/LOCAL_DEVELOPMENT.md) for exact configuration and migration commands and [Allocation E2E](docs/ALLOCATION_E2E_DEMO.md) for the demonstration. The following is the startup order, not a one-command installer.
-
-1. Create a private `.env` from `.env.example`, choose local credentials, and configure both applications' User Secrets as documented. Never commit credentials.
-2. Start the default Docker Compose infrastructure from the repository root and verify SQL Server/RabbitMQ readiness.
+1. Follow [local setup](docs/LOCAL_DEVELOPMENT.md) to create a private `.env` from `.env.example` and configure User Secrets for Registration and Allocation. Use only local development databases. Trust the ASP.NET Core development certificate for localhost.
+2. Start the default infrastructure and wait for SQL Server and RabbitMQ to accept connections.
 
    ```powershell
    docker compose --env-file .env -f infrastructure/compose.yaml up -d
    ```
 
-3. Apply the existing Registration and Allocation EF Core migrations after SQL Server is ready. Ensure the Development environment and the correct database settings are active; do not generate new initial migrations.
-4. Enable the documented messaging flags and start Registration API and Allocation Worker. Registration's Development HTTPS endpoint is `https://localhost:7217`; the basic health endpoint is `/health`, and OpenAPI JSON is `/openapi/v1.json` (interactive Swagger UI is not configured).
-5. Create one new conference/session using [HTTP examples](docs/ALLOCATION_E2E.http), then use the [guarded local-only inventory seed](docs/ALLOCATION_E2E_SEED.sql) for that session. Submit three registrations and verify two confirmed, one rejected and two reserved seats after processing drains.
+3. Apply the existing EF Core migrations for both databases using the [development guide](docs/LOCAL_DEVELOPMENT.md). Enable the five hosted services listed in the [allocation walkthrough](docs/ALLOCATION_E2E_DEMO.md). The script replaces the manual HTTP and SQL seed steps.
 
-The inventory seed is a **required manual step for the demo**, not automated production inventory synchronization. Stop local application processes before changing deployment mode. Do not mix Compose with Kubernetes data stores or delete persistent volumes to restart the demo.
+### Start the services
 
-### 3. Explore additional capabilities
+**Terminal 1 — Registration API**
 
-| Path | Start here |
+```powershell
+dotnet run --project src/ConferenceProFlow.Registration.Api --launch-profile https
+```
+
+**Terminal 2 — Allocation Worker**
+
+```powershell
+dotnet run --project src/ConferenceProFlow.Allocation.Worker
+```
+
+**Terminal 3 — Check connectivity**
+
+```powershell
+pwsh -NoProfile -File ./scripts/demo/Invoke-AllocationDemo.ps1
+```
+
+The check verifies the SQL tables, the RabbitMQ node and API health at `https://localhost:7217/health`. The next command verifies worker processing.
+
+**Run once after the checks pass**
+
+```powershell
+pwsh -NoProfile -File ./scripts/demo/Invoke-AllocationDemo.ps1 -Run
+```
+
+Expected output:
+
+```text
+PASS: 2 confirmed, 1 rejected, 0 pending. SQL inventory: 2/2 reserved.
+```
+
+Any of the three participants may receive the rejection. Each run creates new records and leaves them in place, including after partial failure. On timeout, check the printed registration URLs and worker logs before starting another run.
+
+Stop both .NET processes with `Ctrl+C`. To stop the infrastructure while keeping the data, run
+
+```powershell
+docker compose --env-file .env -f infrastructure/compose.yaml stop
+```
+
+## Build and test
+
+The xUnit integration tests use isolated Testcontainers. Docker must be running. The demo services can stay stopped. To limit simultaneous containers, use the [per-project test commands](docs/TESTING_RESOURCE_CONSTRAINED.md).
+
+```powershell
+dotnet tool restore
+dotnet restore ConferenceProFlow.slnx
+dotnet build ConferenceProFlow.slnx --configuration Release --no-restore
+dotnet test ConferenceProFlow.slnx --configuration Release --no-build --verbosity normal
+```
+
+[.NET CI](.github/workflows/dotnet-ci.yml) audits dependencies and retains test reports. A [separate Pages workflow](.github/workflows/demo-pages.yml) validates the [standalone simulation](demo/index.html) and publishes only its HTML file from `master`.
+
+## Explore further
+
+| Area | Guides |
 |---|---|
-| Kafka publication and live Analytics | [Kafka setup](docs/KAFKA_LOCAL_DEVELOPMENT.md) → [Publisher](docs/KAFKA_PUBLISHING.md) → [Analytics Worker](docs/ANALYTICS_WORKER.md) → [Analytics E2E](docs/ANALYTICS_E2E_DEMO.md) |
-| Isolated Kafka replay | [Replay setup](docs/KAFKA_REPLAY_SETUP.md) → [Replay demonstration](docs/KAFKA_REPLAY_E2E_DEMO.md) |
-| Distributed tracing and metrics | [Jaeger](docs/OBSERVABILITY_LOCAL_JAEGER.md) → [Trace runbook](docs/OBSERVABILITY_E2E_RUNBOOK.md) → [Prometheus/Grafana](docs/M4_3_PROMETHEUS_GRAFANA_LOCAL.md) |
-| Performance investigation | [Baseline runbook](docs/M4_5_BASELINE_RUNBOOK.md) → [Results](docs/M4_5_FINAL_VALIDATION_REPORT.md) |
-| Local Kubernetes | [Deployment and operations runbook](docs/M5_6_KUBERNETES_RUNBOOK.md) → [E2E/recovery results](docs/M5_5_KUBERNETES_VALIDATION_REPORT.md) → [M6.4 resume validation](docs/M6_4_DELIVERY_REPRODUCIBILITY.md) |
+| Service boundaries and design decisions | [Architecture](docs/ARCHITECTURE.md) · [Messaging](docs/MESSAGING_DESIGN.md) · [Code map](docs/PORTFOLIO_TECHNICAL_OVERVIEW.md) |
+| Kafka and analytics | [Local Kafka](docs/KAFKA_LOCAL_DEVELOPMENT.md) · [Live projection](docs/ANALYTICS_E2E_DEMO.md) · [Isolated replay](docs/KAFKA_REPLAY_E2E_DEMO.md) |
+| Observability | [OpenTelemetry and Jaeger](docs/OBSERVABILITY_E2E_RUNBOOK.md) · [Prometheus and Grafana](docs/M4_3_PROMETHEUS_GRAFANA_LOCAL.md) |
+| Local Kubernetes | [Deployment runbook](docs/M5_6_KUBERNETES_RUNBOOK.md) · [Recovery checks](docs/M5_5B_KUBERNETES_RECOVERY_AND_ROLLOUT.md) |
+| Delivery | [Configuration review](docs/M6_3_SECURITY_CONFIGURATION_DEPENDENCY_REVIEW.md) · [Reproducibility](docs/M6_4_DELIVERY_REPRODUCIBILITY.md) · [Release validation](docs/M6_6_FINAL_RELEASE_VALIDATION.md) |
 
-Replay requires a separate migrated replay database, unused replay group for a fresh run, and the documented snapshot safeguards. Never reset live consumer offsets to demonstrate replay. Kubernetes uses separate local stores and existing migrations before application startup; it is not required for Compose or Testcontainers.
+## Scope and limitations
 
-## Engineering trade-offs and current boundaries
+- The backend runs in a trusted local environment. Keep it private. Public deployment would require authentication, authorization, managed secrets and production TLS.
+- The demo seeds inventory explicitly. A missing inventory record leaves the request waiting for provisioning.
+- Local SQL databases share one server. Kubernetes validation used one replica per application with `Recreate`. High availability and horizontal scaling remain unverified.
+- Replay uses the Analytics Worker with a separate database and consumer group. Snapshots cover only retained Kafka records.
 
-- **Correctness before availability:** SQL ownership is separate; an accepted registration is not yet a reserved seat. Duplicate delivery is expected, and durable idempotency is enforced at the relevant business boundaries.
-- **Single active replicas:** local Kubernetes intentionally uses one application replica per service and the `Recreate` strategy. Arbitrary concurrent publisher/inbox replicas, HPA, rolling zero-downtime upgrades and HA are not qualified.
-- **Replay scope:** bounded per-partition snapshots only cover retained records; expired events cannot be reconstructed by this mechanism. Local snapshot storage is not replicated.
-- **Security scope:** trusted local operation only. Authentication, authorization, production TLS/managed secrets, comprehensive image and Git-history scanning, and production inventory provisioning remain future work.
-- **Operational scope:** basic process health is not end-to-end readiness. Parking/quarantine remediation, alerting, production telemetry, SLOs and disaster recovery require additional work.
-- **Evidence scope:** clean-checkout builds and resume of an existing configured environment are validated; independent fresh-machine runtime installation, immutable image reproducibility and production capacity are not claimed. Successful CI reduces uncertainty but cannot establish absence of all intermittent failures.
-
-## Documentation and project status
-
-The [technical walkthrough](docs/PORTFOLIO_TECHNICAL_OVERVIEW.md) provides the code map, evidence index and more detailed architectural decisions. The milestone documents retain the original investigation context and point-in-time results.
-
-| Milestone | Scope | Status |
-|---|---|---|
-| M1 | Registration API | Complete |
-| M2 | RabbitMQ and distributed Allocation | Complete |
-| M3 | Kafka Analytics and isolated replay | Complete |
-| M4 | Observability and performance | Complete |
-| M5 | Local Kubernetes | Complete |
-| M6 | Delivery and final review | M6.1–M6.5 complete; M6.6 final release review documented |
-
-See the [Project Charter](docs/PROJECT_CHARTER.md), [architecture](docs/ARCHITECTURE.md), [release readiness review](docs/M6_1_RELEASE_READINESS_REVIEW.md) and [delivery review](docs/M6_4_DELIVERY_REPRODUCIBILITY.md). The [final release validation](docs/M6_6_FINAL_RELEASE_VALIDATION.md) records requirement coverage, evidence and accepted limitations. The `v1.0.0` release identifies the defined local portfolio scope, not production certification. See [GitHub Releases](https://github.com/AlanRacic/ConferenceProFlow/releases) for published versions and their final CI evidence.
-
-## License
-
-See [LICENSE.txt](LICENSE.txt).
+[MIT license](LICENSE.txt)
