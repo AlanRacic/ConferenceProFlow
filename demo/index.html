@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ConferenceProFlow · Registration workflow</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f8;color:#152943;font:15px/1.5 system-ui,sans-serif;--teal:#00776f;--line:#d5dfe8}header{background:#102640;color:white}main,nav{width:min(1180px,94%);margin:auto}nav,.flex,.controls,.stats{display:flex;align-items:center;gap:14px;flex-wrap:wrap}nav{height:66px}nav strong{font-size:18px;letter-spacing:-.6px}nav a{color:white;margin-left:auto}nav svg{width:32px}a{color:#075ead;text-decoration:none;font-weight:600}a:hover{text-decoration:underline}h1,h2,p{margin:0}h1{font-size:clamp(28px,4vw,40px);letter-spacing:-1.6px;line-height:1.2;margin:5px 0 9px}h2{font-size:20px;letter-spacing:-.5px}p,small,footer{color:#52657b}.label{font:700 11px/1.5 ui-monospace,Consolas,monospace;text-transform:uppercase;letter-spacing:1.3px;color:var(--teal)}.hero{margin:30px 0 22px}.tabs{display:grid;grid-template-columns:repeat(6,1fr);gap:7px;margin-bottom:16px}button{font:inherit;font-weight:600;cursor:pointer;background:white;color:inherit;border:1px solid var(--line);border-radius:8px;padding:9px 14px}button:hover:enabled{border-color:var(--teal);color:var(--teal)}button:focus-visible,a:focus-visible{outline:3px solid #ee9b28;outline-offset:2px}button:disabled{opacity:.5;cursor:default}.tabs button{text-align:left;font-size:14px;padding:10px 12px}.tabs span{display:block;color:#63788c;font:12px monospace;margin-bottom:4px}.tabs button[aria-pressed=true]{color:white;background:#163653;border-color:#163653}.tabs button[aria-pressed=true] span{color:#71e6d3}.panel{background:white;border:1px solid var(--line);border-radius:15px;overflow:hidden}.bar{padding:16px 21px;justify-content:space-between}.controls{gap:7px}.controls button{font-size:14px}#play{background:var(--teal);color:white;border-color:transparent;min-width:105px}#play:hover{background:#005e58}.map{background:radial-gradient(#d7e1eb .85px,transparent 1px) 0 0/14px 14px,#f8fbfd;border-block:1px solid var(--line);padding:10px 0}.map svg{width:100%;display:block;max-height:254px}.node rect{fill:white;stroke:#b7c9d9;stroke-width:1.4}.node text{font:600 16px system-ui;fill:#183451}.node .sub{font:13px system-ui;fill:#52657b}.node use{color:#527395}.node.active rect{fill:#e2fbf5;stroke:var(--teal);stroke-width:2.6}.node.active use{color:var(--teal)}.node.down rect:first-child{fill:#fff3df;stroke:#b36000;stroke-width:2}.edge{fill:none;stroke:#acbdcc;stroke-width:2;marker-end:url(#arrow)}.edge.on{stroke:var(--teal);stroke-width:3;stroke-dasharray:8 5;animation:travel .7s linear infinite;marker-end:url(#green)}@keyframes travel{to{stroke-dashoffset:-26}}@media(prefers-reduced-motion:reduce){.edge.on{animation:none}}.stats{gap:0;padding:16px 0}.stats>div{flex:1;padding:0 20px;border-right:1px solid var(--line)}.stats>div:last-child{border:0}.stats small,.stats b{display:block}.stats b{font-size:23px;font-variant-numeric:tabular-nums}.stats>div:nth-child(2) b{color:var(--teal)}.stats b.rejected{color:#984908}.detail{display:grid;grid-template-columns:1.45fr 1fr;gap:15px;margin-top:15px}.detail article,.detail aside{padding:21px}.detail h2{margin:5px 0 6px}.links{display:flex;gap:20px;flex-wrap:wrap;margin-top:16px;font-size:14px}#steps{display:grid;gap:3px;margin-top:8px}#steps button{font-size:13px;text-align:left;border:0;padding:6px 10px;color:#51667c}#steps button[aria-current=step]{background:#e2f6f3;color:#00665f}#steps span{font:12px monospace;margin-right:10px}footer{margin:20px 0 36px;font-size:13px}.mobile{display:none}#hold{color:#954a00;font-weight:600;margin-top:9px}.dots{display:flex;gap:4px;flex-wrap:wrap;margin-top:14px}.dots i{width:18px;height:15px;border-radius:4px;border:1px solid #9aafc4}.dots .taken{background:var(--teal);border-color:var(--teal)}.dots .prior{background:#8194aa;border-color:#8194aa}
+@media(max-width:900px){.tabs{grid-template-columns:repeat(3,1fr)}.detail{grid-template-columns:1fr}.stats>div{padding:0 10px}.stats small{font-size:12px}}
+@media(max-width:720px){.wide{display:none!important}.mobile{display:block}.tabs{grid-template-columns:repeat(2,1fr)}.tabs button{padding:8px;font-size:13px}.tabs span{display:inline;margin-right:6px}.hero{margin:20px 0 15px}.bar{padding:14px}.controls button{padding:9px 11px}.stats{display:grid;grid-template-columns:repeat(3,1fr);row-gap:12px}.stats>div:nth-child(3){border:0}.stats b{font-size:19px}.map{padding:14px}.mobile div{padding:7px 10px;border:1px solid var(--line);background:white;border-radius:6px;margin:4px 0;font-size:13px}.mobile div.active{background:#e2fbf5;border-color:var(--teal)}.mobile div.down{background:#fff3df;border-color:#b36000}.mobile small{float:right}nav strong{font-size:16px}nav{gap:7px}.detail article,.detail aside{padding:16px}}
+#hold:not(:empty){margin:0;padding:10px 21px;background:#fff3df;border-top:1px solid #f1d8ac;font-size:14px}
+#hold:empty{display:none}
+.map.still .edge.on{animation-play-state:paused}
+@media(max-width:440px){.controls{display:grid;grid-template-columns:repeat(3,1fr);width:100%}#play{grid-column:1/-1}}
+</style></head>
+<body><header><nav><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 8H17L26 16 17 24H6" fill="none" stroke="#61ddc8" stroke-width="2.5"/><g fill="#61ddc8"><circle cx="6" cy="8" r="4"/><circle cx="6" cy="24" r="4"/><circle cx="26" cy="16" r="4"/></g></svg><strong>ConferenceProFlow</strong><a href="https://github.com/AlanRacic/ConferenceProFlow" target="_blank" rel="noopener">GitHub ↗</a></nav></header>
+<main><div class="hero"><div class="label">Interactive simulation · .NET 10</div><h1>From registration to seat allocation</h1><p>Follow a request through RabbitMQ and SQL Server, then see how Kafka updates analytics. All events are simulated in your browser.</p></div>
+<div class="tabs" role="group" aria-label="Select scenario" id="tabs"></div>
+<section class="panel"><div class="bar flex"><div><div class="label" id="counter"></div><h2 id="title"></h2></div>
+<div class="controls"><button id="restart" aria-label="Reset scenario">↺ Reset</button><button id="back">Back</button><button id="next">Next</button><button id="play">▶ Play</button></div></div>
+<div id="hold" role="status"></div><div class="map"><svg class="wide" viewBox="0 0 1100 222" role="img" aria-label="Registration sends requests to Allocation through RabbitMQ and receives decisions by the same broker. Finalized events go to Analytics through Kafka. Each service owns its database.">
+<defs><marker id="arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0L6 3 0 6Z" fill="#acbdcc"/></marker><marker id="green" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0L6 3 0 6Z" fill="#00776f"/></marker>
+<g id="server" stroke="currentColor" fill="none" stroke-width="2"><path d="M-12 -10h24v8h-24zM-12 2h24v8h-24zM-8 -6h3M-8 6h3"/></g>
+<g id="broker" stroke="currentColor" fill="none" stroke-width="2"><circle cx="-9" cy="0" r="4"/><circle cx="9" cy="-8" r="4"/><circle cx="9" cy="8" r="4"/><path d="M-5 0L5 -8M-5 0L5 8"/></g></defs>
+<g id="edges"></g><g id="nodes"></g></svg><div class="mobile" id="mobile"></div></div>
+<div class="stats" id="stats"></div></section>
+<div class="detail"><article class="panel"><div class="label" id="event"></div><div aria-live="polite"><h2 id="heading"></h2><p id="description"></p></div>
+<div class="dots" id="seats" aria-hidden="true"></div><small id="legend"></small>
+<div class="links"><a id="source" target="_blank" rel="noopener">View C# implementation ↗</a><a id="test" target="_blank" rel="noopener">Scenario test ↗</a></div></article>
+<aside class="panel"><div class="label">Event sequence</div><div id="steps"></div></aside></div>
+<footer>Illustrative states, not live telemetry. The concurrency scenario isolates Allocation. Other scenarios show the full flow with analytics enabled. <a href="https://github.com/AlanRacic/ConferenceProFlow/blob/master/docs/ALLOCATION_E2E_DEMO.md" target="_blank" rel="noopener">Run the local workflow ↗</a></footer></main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const repo='https://github.com/AlanRacic/ConferenceProFlow/blob/master/';
+const reg='src/ConferenceProFlow.Registration.Api/',alloc='src/ConferenceProFlow.Allocation.Worker/',at='tests/ConferenceProFlow.Allocation.IntegrationTests/',rt='tests/ConferenceProFlow.Registration.IntegrationTests/Messaging/';
+const source={r:reg+'Features/Registrations/RegistrationEndpoints.cs',q:reg+'Infrastructure/Outbox/OutboxPublisherService.cs',a:alloc+'Processing/AllocationProcessingService.cs',d:alloc+'Messaging/Consumers/RegistrationRequestConsumerService.cs',b:alloc+'Messaging/Outbox/AllocationOutboxPublisherService.cs',f:reg+'Infrastructure/Inbox/AllocationResultReconciliationService.cs',k:reg+'Infrastructure/Outbox/KafkaAnalyticsOutboxPublisherService.cs',y:'src/ConferenceProFlow.Analytics.Worker/Application/Processing/AnalyticsEventProcessingService.cs'};
+const tests=[rt+'AllocationResultReconciliationIntegrationTests.cs',at+'Processing/AllocationProcessingServiceIntegrationTests.cs',at+'Persistence/InboxReceiveIntegrationTests.cs',at+'Processing/AllocationInboxProcessorServiceIntegrationTests.cs',rt+'KafkaAnalyticsOutboxPublisherIntegrationTests.cs',at+'Processing/AllocationConcurrencyIntegrationTests.cs'];
+const names=['Registration','Full session','Duplicate delivery','Worker offline','Kafka offline','Concurrency'];
+const nodes=[['a','Allocation','Worker','Allocation DB'],['q','RabbitMQ','Request / decision'],['r','Registration','ASP.NET Core API','Registration DB'],['k','Apache Kafka','Finalized events'],['y','Analytics','Worker','Analytics DB']];
+$('nodes').innerHTML=nodes.map(([id,name,sub,db],i)=>'<g class="node" id="n'+id+'" transform="translate('+(110+i*220)+' 69)" text-anchor="middle"><rect x="-84" y="-49" width="168" height="98" rx="12"/><use href="#'+(db?'server':'broker')+'" y="-24"/><text y="8">'+name+'</text><text class="sub" y="31">'+sub+'</text>'+(db?'<path d="M0 49V88" stroke="#9fb4c5" stroke-width="2"/><rect x="-74" y="88" width="148" height="43" rx="20"/><text class="sub" y="114">'+db+'</text>':'')+'</g>').join('');
+$('edges').innerHTML=['M466 54H418','M246 54H198','M194 86H242','M414 86H462','M634 69H682','M854 69H902'].map((d,i)=>'<path class="edge" id="e'+i+'" d="'+d+'"/>').join('');
+// Each frame records pending, confirmed, rejected, reserved and projected counts.
+function scenario(i){
+ const full=i===1, base=full?2:0, steps=[];
+ function add(title,text,code,active,edges,counts,down=''){steps.push({title,text,code,active,edges,counts,down})}
+ if(i===5){
+ add('100 requests for 10 seats','The integration test seeds 100 distinct inbox messages for one session. At most eight processing operations run in parallel. This is a SQL test, not an HTTP load test.','a','a',[],[100,0,0,0,null]);
+ add('Competing updates','Processors can read the same inventory version. SQL Server changes the row version on update. A stale write rolls back and the worker retries the decision using fresh state.','a','a',[],[94,6,0,6,null]);
+ add('Capacity reached','Ten requests have secured seats. The remaining requests still need a decision. Intermediate counts illustrate one possible ordering.','a','a',[],[90,10,0,10,null]);
+ add('No overbooking','The test checks 10 confirmations, 90 rejections and a reserved count of 10. The results here describe allocation decisions before reconciliation.','a','a',[],[0,10,90,10,null]);return steps;
+ }
+ const pending=[1,0,0,base,0],decided=[1,0,0,full?2:1,0],done=[0,full?0:1,full?1:0,decided[3],0];
+ add('Registration accepted','The API saves a pending registration and its outbox message in one SQL transaction. HTTP 201 means the request was recorded. '+(full?'Both seats are already taken.':'Two seats are available.'),'r','r',[],pending);
+ add('Request published','The outbox publisher sends registration.requested.v1 to RabbitMQ and waits for broker confirmation. The registration remains pending.','q','rq',[0],pending);
+ if(i===3)add('Allocation Worker offline','The request stays in the queue while the worker is stopped. No seat has been reserved. Resume the worker to process the original request.','d','q',[],pending,'a');
+ add(i===3?'Worker resumes':'Request recorded','Allocation stores the request in its SQL inbox before acknowledging delivery. Processing can continue independently of the RabbitMQ consumer.','d','qa',[1],pending);
+ if(i===2)add('Duplicate recognized','RabbitMQ delivers the same message ID again. The existing inbox record identifies this delivery as a duplicate. Only one request goes forward.','d','qa',[1],pending);
+ add(full?'No seats left':'Seat reserved',full?'Allocation records a rejection because capacity is exhausted. The reserved count stays at two. Registration still awaits the decision.':'One SQL transaction saves the inventory change, allocation, inbox state and outgoing decision. The API still reports Pending.','a','a',[],decided);
+ add('Decision returned','The allocation outbox sends allocation.decided.v1 through RabbitMQ. Registration receives the decision and checks its result inbox.','b','aqr',[2,3],decided);
+ add(full?'Registration rejected':'Registration confirmed','Registration commits its final status, result inbox entry and analytics outbox event together. The client can read the outcome before analytics catches up.','f','r',[],done);
+ if(i===4)add('Kafka unavailable','The failed publication attempt is recorded. The analytics event remains in the SQL outbox for retry. The seat and registration stay confirmed.','k','r',[],done,'k');
+ add(i===4?'Publication retried':'Final event published',i===4?'After Kafka recovers, the publisher retries the same event with its original identity. No second registration is required.':'The publisher sends RegistrationFinalizedV1 to Kafka. Analytics can consume it independently.','k','rk',[4],done);
+ add('Analytics updated','Analytics deduplicates the event and writes its projection before committing the offset. '+(i===2?'The duplicate request produced only one final outcome.':'One finalized registration is now reflected in analytics.'),'y','ky',[5],[...done.slice(0,4),1]);
+ return steps;
+}
+let selected=0,index=0,timer=null,frames=scenario(0);
+const pad=n=>String(n).padStart(2,'0');
+function stop(){clearInterval(timer);timer=null}
+function jump(n){stop();index=n;render()}
+function render(){
+ const s=frames[index],last=index===frames.length-1,capacity=selected===5?10:2;
+ $('counter').textContent=names[selected]+' / Step '+pad(index+1)+' of '+pad(frames.length);
+ $('title').textContent=s.title;
+ $('play').textContent=timer?'Ⅱ Pause':last?'↻ Replay':s.down==='a'?'Resume worker':s.down?'Restore Kafka':'▶ Play';
+ $('next').disabled=last;$('back').disabled=!index;
+ $('event').textContent=selected===5?'Allocation decisions':s.down?'Recovery point':'Event details';
+ $('heading').textContent=s.down==='a'?'RabbitMQ queue':({r:'Registration API',q:'Registration outbox',d:'Allocation inbox',a:'Allocation Worker',b:'Allocation outbox',f:'Result reconciliation',k:'Analytics outbox',y:'Analytics Worker'})[s.code];
+ $('description').textContent=s.text;$('hold').textContent=s.down==='a'?'Paused at step 3. Select “Resume worker” to process the queued request.':s.down==='k'?'Paused while Kafka is offline. Select “Restore Kafka” to retry publication.':'';
+ $('edges').parentNode.parentNode.classList.toggle('still',!timer);
+ $('source').href=repo+source[s.code];$('test').href=repo+tests[selected];
+ Array.from($('tabs').children).forEach((el,i)=>el.setAttribute('aria-pressed',String(i===selected)));
+ const cls=id=>s.down===id?'down':s.active.includes(id)?'active':'';
+ for(const [id,,sub] of nodes){$('n'+id).setAttribute('class','node '+cls(id));$('n'+id).querySelector('.sub').textContent=s.down===id?'Offline':sub}
+ for(let i=0;i<6;i++)$('e'+i).classList.toggle('on',s.edges.includes(i));
+ $('mobile').innerHTML=[2,1,0,3,4].map(i=>{const [id,name,sub]=nodes[i];return '<div class="'+cls(id)+'"><small>'+(s.down===id?'Offline':sub)+'</small>'+name+'</div>'}).join('');
+ const values=[...s.counts];values[3]+='/'+capacity;
+ $('stats').innerHTML=['Pending','Confirmed','Rejected','Seats reserved','Analytics records'].map((l,i)=>'<div><small>'+l+'</small><b class="'+(i===2&&values[i]>0?'rejected':'')+'">'+(values[i]??'—')+'</b></div>').join('');
+ $('seats').innerHTML=Array.from({length:capacity},(_,j)=>'<i class="'+(selected===1?'prior':j<s.counts[3]?'taken':'')+'"></i>').join('');
+ $('legend').textContent=selected===1?'Both seats were reserved before this request.':s.counts[3]+' of '+capacity+' seats reserved';
+ Array.from($('steps').children).forEach((el,i)=>el.setAttribute('aria-current',i===index?'step':'false'));
+}
+function selectScenario(i){
+ stop();selected=i;index=0;frames=scenario(i);$('steps').replaceChildren();
+ frames.forEach((s,j)=>{const b=document.createElement('button');b.innerHTML='<span>'+pad(j+1)+'</span>'+s.title;b.onclick=()=>jump(j);$('steps').append(b)});
+ render();
+}
+names.forEach((name,i)=>{const b=document.createElement('button');b.innerHTML='<span>'+pad(i+1)+'</span>'+name;b.onclick=()=>selectScenario(i);$('tabs').append(b)});
+$('restart').onclick=()=>jump(0);$('next').onclick=()=>jump(index+1);$('back').onclick=()=>jump(index-1);
+$('play').onclick=()=>{
+ if(timer){stop();render();return}
+ function tick(){index++;if(index===frames.length-1||frames[index].down)stop();render()}
+ timer=setInterval(tick,4200);
+ if(index===frames.length-1){index=0;render()}else tick();
+};
+selectScenario(0);
+</script></body></html>
