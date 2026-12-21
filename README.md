@@ -10,7 +10,7 @@ The browser simulation illustrates six scenarios with sample data. Try **Worker 
 
 ## Architecture
 
-Three .NET 10 applications own separate SQL Server databases. RabbitMQ carries seat requests and decisions. Kafka lets Analytics consume and replay finalized registrations independently.
+Three .NET 10 microservices each own a separate SQL Server database. RabbitMQ carries seat requests and decisions. Kafka lets Analytics consume and replay finalized registrations independently.
 
 ```mermaid
 flowchart LR
